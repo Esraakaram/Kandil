@@ -141,6 +141,11 @@ export async function GET(req, { params }) {
       const data = await dbService.getWhyUs();
       return NextResponse.json(data);
     }
+    if (pathParts.length === 2 && pathParts[0].toLowerCase() === 'whyus') {
+      const item = await dbService.getWhyUsById(pathParts[1]);
+      if (!item) return NextResponse.json({ message: 'WhyUs item not found' }, { status: 404 });
+      return NextResponse.json(item);
+    }
 
     // 7. Media
     if (fullPath === 'mediacategory') {
@@ -241,6 +246,10 @@ export async function POST(req, { params }) {
     }
     if (fullPath === 'admin/mediacategories') {
       const created = await dbService.addMediaCategory(body);
+      return NextResponse.json(created, { status: 201 });
+    }
+    if (fullPath === 'admin/whyus') {
+      const created = await dbService.addWhyUs(body);
       return NextResponse.json(created, { status: 201 });
     }
     if (fullPath === 'admin/landingpage' || fullPath === 'landingpage') {
@@ -410,6 +419,10 @@ export async function DELETE(req, { params }) {
       }
       if (resource === 'mediacategories') {
         const success = await dbService.deleteMediaCategory(id);
+        return NextResponse.json({ success });
+      }
+      if (resource === 'whyus') {
+        const success = await dbService.deleteWhyUs(id);
         return NextResponse.json({ success });
       }
     }

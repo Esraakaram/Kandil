@@ -235,6 +235,12 @@ export const api = {
     return res.json();
   },
 
+  async getWhyUsById(id) {
+    const res = await apiFetch(`${API_BASE}/WhyUs/${id}`);
+    if (!res.ok) return null;
+    return res.json();
+  },
+
   async getMediaCategories() {
     const res = await apiFetch(`${API_BASE}/MediaCategory`);
     return res.json();

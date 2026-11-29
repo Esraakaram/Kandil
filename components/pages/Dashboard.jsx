@@ -1420,18 +1420,44 @@ export const Dashboard = () => {
     e.preventDefault();
     if (!editingWhyUs) return;
     try {
-      const res = await fetch(`/api/admin/whyus/${editingWhyUs.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingWhyUs)
-      });
-      const updated = await res.json();
-      setWhyUsList((prev) => prev.map((w) => (w.id === updated.id ? updated : w)));
-      showToast('تم تحديث محتوى لماذا قنديل بنجاح');
+      if (editingWhyUs.id) {
+        const res = await fetch(`/api/admin/whyus/${editingWhyUs.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(editingWhyUs)
+        });
+        if (!res.ok) throw new Error('فشل حفظ التعديلات');
+        const updated = await res.json();
+        setWhyUsList((prev) => prev.map((w) => (w.id === updated.id ? updated : w)));
+        showToast('تم تحديث محتوى لماذا قنديل بنجاح');
+      } else {
+        const res = await fetch('/api/admin/whyus', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(editingWhyUs)
+        });
+        if (!res.ok) throw new Error('فشل إضافة القسم الجديد');
+        const created = await res.json();
+        setWhyUsList((prev) => [...prev, created]);
+        showToast('تمت إضافة القسم الجديد بنجاح');
+      }
       setEditingWhyUs(null);
     } catch (err) {
       console.error(err);
-      showToast('حدث خطأ أثناء حفظ البيانات');
+      showToast(err.message || 'حدث خطأ أثناء حفظ البيانات');
+    }
+  };
+
+  const handleDeleteWhyUs = async (id) => {
+    if (!window.confirm('هل أنت متأكد من حذف هذا القسم نهائياً؟')) return;
+    try {
+      const res = await fetch(`/api/admin/whyus/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('تعذر حذف القسم');
+      setWhyUsList((prev) => prev.filter((w) => w.id !== id));
+      showToast('تم حذف القسم بنجاح');
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || 'حدث خطأ أثناء الحذف');
     }
   };
 
@@ -4317,46 +4343,57 @@ export const Dashboard = () => {
                       <span>العودة لأقسام لماذا قنديل</span>
                     </button>
                     <h3 className="text-base font-black text-gray-900">
-                      تعديل قسم لماذا قنديل #{editingWhyUs.id}
+                      {editingWhyUs.id ? `تعديل قسم لماذا قنديل #${editingWhyUs.id}` : 'إضافة قسم جديد في صفحة لماذا قنديل'}
                     </h3>
                   </div>
 
                   <form onSubmit={handleSaveWhyUs} className="space-y-4">
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">العنوان</label>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">العنوان الرئيسي للقسم *</label>
                       <input
                         type="text"
                         required
-                        value={editingWhyUs.title}
+                        value={editingWhyUs.title || ''}
                         onChange={(e) => setEditingWhyUs({ ...editingWhyUs, title: e.target.value })}
+                        placeholder="مثال: الثقة / فلسفتنا في الجودة / رسالتنا..."
                         className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#d61c23]"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">الوصف</label>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">العنوان الفرعي / الاقتباس (Quote)</label>
+                      <input
+                        type="text"
+                        value={editingWhyUs.quote && editingWhyUs.quote !== 'undefined' ? editingWhyUs.quote : ''}
+                        onChange={(e) => setEditingWhyUs({ ...editingWhyUs, quote: e.target.value })}
+                        placeholder="عنوان بارز أو اقتباس يظهر أعلى القسم..."
+                        className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#d61c23]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 mb-1">الوصف المختصر (يظهر في الكارت بالصفحة الرئيسية)</label>
                       <textarea
                         rows="3"
                         value={editingWhyUs.description || ''}
                         onChange={(e) =>
                           setEditingWhyUs({ ...editingWhyUs, description: e.target.value })
                         }
+                        placeholder="ملخص قصير وجذاب يظهر على الكارت..."
                         className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#d61c23]"
                       ></textarea>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">الاقتباس (Quote)</label>
-                      <input
-                        type="text"
-                        value={editingWhyUs.quote || ''}
-                        onChange={(e) => setEditingWhyUs({ ...editingWhyUs, quote: e.target.value })}
-                        className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#d61c23]"
-                      />
-                    </div>
+                    <RichTextEditor
+                      label="المحتوى التفصيلي الكامل (يظهر في صفحة لماذا قنديل وصفحة تفاصيل الركيزة)"
+                      value={editingWhyUs.fullDescription && editingWhyUs.fullDescription !== 'undefined' ? editingWhyUs.fullDescription : ''}
+                      onChange={(val) =>
+                        setEditingWhyUs({ ...editingWhyUs, fullDescription: val })
+                      }
+                    />
 
                     <ImageUploader
-                      label="الصورة (رفع ملف)"
+                      label="صورة القسم (رفع ملف)"
                       value={editingWhyUs.imageUrl || ''}
                       onChange={(url) => setEditingWhyUs({ ...editingWhyUs, imageUrl: url })}
                     />
@@ -4373,7 +4410,7 @@ export const Dashboard = () => {
                         type="submit"
                         className="px-6 py-2 rounded-xl bg-[#d61c23] hover:bg-[#b7151b] text-white text-xs font-bold shadow"
                       >
-                        حفظ التعديل
+                        {editingWhyUs.id ? 'حفظ التعديلات' : 'إضافة القسم'}
                       </button>
                     </div>
                   </form>
@@ -4381,59 +4418,116 @@ export const Dashboard = () => {
               ) : (
                 /* LIST VIEW: WHY US */
                 <>
-                  <div>
-                    <h2 className="text-xl font-black text-gray-900">إدارة محتوى "لماذا قنديل"</h2>
-                    <p className="text-xs text-gray-500">
-                      تعديل الرؤية، الرسالة، المميزات، والاقتباسات المعروضة في صفحة لماذا قنديل
-                    </p>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h2 className="text-xl font-black text-gray-900">إدارة محتوى "لماذا قنديل" وقيم الشركة</h2>
+                      <p className="text-xs text-gray-500">
+                        تحكم كامل في كل أقسام صفحة لماذا قنديل (النبذة، الفلسفة، الرسالة، الأهداف، والركائز الأربع: الثقة، الإلتزام، الجودة، المصداقية)
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingWhyUs({
+                          title: '',
+                          quote: '',
+                          description: '',
+                          fullDescription: '',
+                          imageUrl: ''
+                        })
+                      }
+                      className="flex items-center gap-2 bg-[#d61c23] hover:bg-[#b7151b] text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow transition self-start sm:self-auto"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>إضافة قسم جديد</span>
+                    </button>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {whyUsList.map((item) => (
-                      <div
-                        key={item.id}
-                        className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col justify-between"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-3">
-                            <span className="px-2.5 py-0.5 rounded-full bg-red-50 text-[#d61c23] text-xs font-bold">
-                              قسم #{item.id}
-                            </span>
-                            <button
-                              onClick={() => setEditingWhyUs(item)}
-                              className="flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                              <span>تعديل هذا القسم</span>
-                            </button>
+                    {whyUsList.map((item) => {
+                      const t = item.title || '';
+                      const isPillar =
+                        t.includes('الثقة') || t.includes('ثقة') ||
+                        t.includes('التزام') || t.includes('إلتزام') ||
+                        t.includes('الجودة') || t.includes('جودة') ||
+                        t.includes('المصداقية') || t.includes('مصداقية');
+                      const isIntro = item.id === 1 || t.includes('لماذا قنديل');
+
+                      return (
+                        <div
+                          key={item.id}
+                          className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col justify-between"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                              <div className="flex items-center gap-2">
+                                <span className="px-2.5 py-0.5 rounded-full bg-red-50 text-[#d61c23] text-xs font-bold">
+                                  قسم #{item.id}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                  {isIntro
+                                    ? 'النبذة الرئيسية'
+                                    : isPillar
+                                    ? 'ركيزة أساسية (تفتح صفحة تفاصيل)'
+                                    : 'قسم بصفحة لماذا قنديل'}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <a
+                                  href={isPillar ? `/whyus/${item.id}` : '/whyus'}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="flex items-center gap-1 text-xs font-bold text-emerald-600 hover:text-emerald-700"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  <span>معاينة</span>
+                                </a>
+                                <button
+                                  onClick={() => setEditingWhyUs(item)}
+                                  className="flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                  <span>تعديل</span>
+                                </button>
+                                {!isIntro && (
+                                  <button
+                                    onClick={() => handleDeleteWhyUs(item.id)}
+                                    className="flex items-center gap-1 text-xs font-bold text-red-500 hover:text-red-700"
+                                    title="حذف القسم"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <h3 className="text-base font-black text-gray-900 mb-2">{item.title}</h3>
+                            <div
+                              className="text-xs text-gray-600 line-clamp-3 mb-4 leading-relaxed"
+                              dangerouslySetInnerHTML={{ __html: item.description || '' }}
+                            />
+                            {item.quote && item.quote !== 'undefined' && (
+                              <blockquote className="border-r-2 border-[#d61c23] pr-3 text-xs italic text-gray-500 mb-3">
+                                "{item.quote}"
+                              </blockquote>
+                            )}
                           </div>
 
-                          <h3 className="text-base font-black text-gray-900 mb-2">{item.title}</h3>
-                          <div
-                            className="text-xs text-gray-600 line-clamp-3 mb-4 leading-relaxed"
-                            dangerouslySetInnerHTML={{ __html: item.description || '' }}
-                          />
-                          {item.quote && item.quote !== 'undefined' && (
-                            <blockquote className="border-r-2 border-[#d61c23] pr-3 text-xs italic text-gray-500 mb-3">
-                              "{item.quote}"
-                            </blockquote>
+                          {item.imageUrl && (
+                            <div className="mt-4 pt-4 border-t border-gray-100 flex items-center gap-3">
+                              <img
+                                src={getImageUrl(item.imageUrl)}
+                                alt={item.title}
+                                className="w-16 h-12 rounded-lg object-cover border border-gray-200"
+                              />
+                              <span className="text-[11px] text-gray-400 font-mono truncate">
+                                {item.imageUrl}
+                              </span>
+                            </div>
                           )}
                         </div>
-
-                        {item.imageUrl && (
-                          <div className="mt-4 pt-4 border-t border-gray-100 flex items-center gap-3">
-                            <img
-                              src={getImageUrl(item.imageUrl)}
-                              alt={item.title}
-                              className="w-16 h-12 rounded-lg object-cover border border-gray-200"
-                            />
-                            <span className="text-[11px] text-gray-400 font-mono truncate">
-                              {item.imageUrl}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </>
               )}

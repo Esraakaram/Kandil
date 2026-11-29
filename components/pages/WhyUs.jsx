@@ -12,25 +12,84 @@ import {
   Target,
   Sparkles,
   Phone,
-  ArrowLeft,
-  ChevronLeft
+  ArrowLeft
 } from 'lucide-react';
 import { api, getImageUrl } from '@/services/api';
+
+function cleanHtml(html) {
+  if (!html || html === 'undefined' || html === 'null') return '';
+  let cleaned = String(html)
+    .replace(/<footer[\s\S]*?<\/footer>/gi, '')
+    .replace(/<section[^>]*class="[^"]*DiscoverArea[^"]*"[\s\S]*?<\/section>/gi, '')
+    .replace(/<div[^>]*id="widgetWrapper"[\s\S]*$/gi, '')
+    .replace(/\sclassName=/gi, ' class=')
+    .replace(/\sstyle="[^"]*"/gi, '')
+    .replace(/\sstyle='[^']*'/gi, '')
+    .trim();
+
+  if (cleaned && !/<[a-z][\s\S]*>/i.test(cleaned)) {
+    cleaned = cleaned
+      .split(/\r?\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => `<p>${p}</p>`)
+      .join('');
+  }
+  return cleaned;
+}
+
+function getYouTubeEmbedUrl(url) {
+  if (!url) return 'https://www.youtube.com/embed/5oXlbsDoiPE';
+  const trimmed = url.trim();
+  const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|shorts\/|&v=)([^#&?]*).*/;
+  const match = trimmed.match(regExp);
+  if (match && match[2] && match[2].length === 11) {
+    return `https://www.youtube.com/embed/${match[2]}`;
+  }
+  return trimmed;
+}
+
+function isPillarTitle(title = '') {
+  return (
+    title.includes('الثقة') ||
+    title.includes('ثقة') ||
+    title.includes('التزام') ||
+    title.includes('إلتزام') ||
+    title.includes('الجودة') ||
+    title.includes('جودة') ||
+    title.includes('المصداقية') ||
+    title.includes('مصداقية')
+  );
+}
 
 export const WhyUs = () => {
   const [whyUsItems, setWhyUsItems] = useState([]);
   const [coverImage, setCoverImage] = useState('');
+  const [videoUrl, setVideoUrl] = useState('https://www.youtube.com/embed/5oXlbsDoiPE');
+  const [hotline, setHotline] = useState('19473');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([api.getWhyUs(), api.getCoverImages()])
-      .then(([whyUsRes, coversRes]) => {
+    Promise.all([
+      api.getWhyUs().catch(() => []),
+      api.getCoverImages().catch(() => []),
+      api.getLandingPage().catch(() => null),
+      api.getSocialLinks().catch(() => null)
+    ])
+      .then(([whyUsRes, coversRes, lpRes, socRes]) => {
         if (Array.isArray(whyUsRes)) {
           setWhyUsItems(whyUsRes);
         }
         if (Array.isArray(coversRes)) {
           const cover = coversRes.find((c) => c.pageName && c.pageName.includes('لماذا قنديل'));
           if (cover && cover.imageName) setCoverImage(getImageUrl(cover.imageName));
+        }
+        if (lpRes?.videoUrl) {
+          setVideoUrl(getYouTubeEmbedUrl(lpRes.videoUrl));
+        }
+        if (socRes?.socialLinks && Array.isArray(socRes.socialLinks)) {
+          const phone = socRes.socialLinks.find((l) => l.type === 6)?.url;
+          if (phone) setHotline(phone);
         }
         setLoading(false);
       })
@@ -39,6 +98,14 @@ export const WhyUs = () => {
         setLoading(false);
       });
   }, []);
+
+  // Split DB items into: Intro (id=1 or "لماذا قنديل"), 4 Core Pillars, and Editorial Sections (Philosophy/Mission/Vision/Custom)
+  const introItem =
+    whyUsItems.find((i) => i.id === 1 || (i.title || '').includes('لماذا قنديل')) || whyUsItems[0] || null;
+  const pillarItems = whyUsItems.filter((i) => i.id !== introItem?.id && isPillarTitle(i.title));
+  const editorialItems = whyUsItems.filter(
+    (i) => i.id !== introItem?.id && !pillarItems.some((p) => p.id === i.id)
+  );
 
   // Board Leadership
   const boardMembers = [
@@ -77,6 +144,9 @@ export const WhyUs = () => {
     }
   ];
 
+  const introFullHtml = cleanHtml(introItem?.fullDescription);
+  const introDescHtml = cleanHtml(introItem?.description);
+
   return (
     <div className="space-y-20 pb-20 bg-gray-50/50">
       {/* 1. Hero Banner */}
@@ -100,16 +170,18 @@ export const WhyUs = () => {
               <span>خبرة تمتد لأكثر من 24 عاماً منذ 2001</span>
             </span>
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-white leading-tight">
-              لماذا قنديل للإستثمار العقاري وإدارة المشروعات؟
+              {introItem?.title || 'لماذا قنديل للإستثمار العقاري وإدارة المشروعات؟'}
             </h1>
             <p className="text-gray-200 text-sm md:text-base leading-relaxed">
-              تاريخ عريق ورؤية حديثة في صدارة التطوير العقاري وبناء المجتمعات السكنية الراقية بالقاهرة الجديدة ومدينة الشروق.
+              {introItem?.description
+                ? introItem.description.replace(/<[^>]*>/g, '').trim()
+                : 'تاريخ عريق ورؤية حديثة في صدارة التطوير العقاري وبناء المجتمعات السكنية الراقية بالقاهرة الجديدة ومدينة الشروق.'}
             </p>
           </div>
         </div>
       </div>
 
-      {/* 2. Main Company Overview (Old Site PageSection 1) */}
+      {/* 2. Main Company Overview (Dynamic from DB Intro Item #1) */}
       <section className="max-w-7xl mx-auto px-4">
         <div className="bg-white rounded-3xl p-6 sm:p-10 md:p-12 shadow-sm border border-gray-100 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-7 space-y-6">
@@ -119,23 +191,35 @@ export const WhyUs = () => {
             </div>
 
             <h2 className="text-2xl sm:text-3xl font-black text-gray-900 leading-snug">
-              شركة قنديل للإستثمار العقاري وإدارة المشروعات
+              {introItem?.quote && introItem.quote !== 'undefined'
+                ? introItem.quote
+                : 'شركة قنديل للإستثمار العقاري وإدارة المشروعات'}
             </h2>
 
-            <div className="space-y-4 text-gray-600 text-sm sm:text-base leading-relaxed">
-              <p>
-                تأسست <strong>شركة قنديل للإستثمار العقاري وإدارة المشروعات</strong> في عام <strong>2001</strong> بخبرة تزيد عن <strong>24 عاماً</strong> في مجال الاستثمار العقاري، حيث قامت بتسليم أكثر من <strong>40 مشروعاً في التجمع الخامس</strong> و<strong>28 مشروعاً في مدينة الشروق</strong> بتصميمات هندسية فريدة تجمع بين الكلاسيكية الفخمة والحداثة العصرية.
-              </p>
-              <p>
-                تركز الشركة حالياً على التوسع في أرقى أحياء <strong>القاهرة الجديدة</strong>، خاصة في مناطق واعدة ذات مستقبل استثماري رفيع مثل: <strong>النرجس الجديدة</strong>، <strong>النورث هاوس</strong>، و<strong>بيت الوطن</strong>.
-              </p>
-              <p>
-                وتتميز الشركة بكونها <strong>مالكة ومنفذة ومسوقة لمشاريعها</strong>، حيث نقوم بالتنفيذ الميداني الكامل باستخدام معداتنا وعمالتنا الخاصة، مما يضمن أعلى معايير الجودة والالتزام التام بالجداول الزمنية.
-              </p>
-              <p className="p-4 bg-red-50/70 border-r-4 border-[#d61c23] rounded-l-xl text-gray-800 font-medium">
-                جميع مشاريع الشركة <strong>مقاومة للزلازل</strong> ومصممة وفق أحدث الأكواد الإنشائية المعتمدة، مما يعكس التزامنا الأبدي بمعايير الأمان والجودة العالمية.
-              </p>
-            </div>
+            {introFullHtml ? (
+              <div
+                className="article-content prose max-w-none text-gray-600 text-sm sm:text-base leading-relaxed text-right"
+                dangerouslySetInnerHTML={{ __html: introFullHtml }}
+              />
+            ) : (
+              <div className="space-y-4 text-gray-600 text-sm sm:text-base leading-relaxed">
+                {introDescHtml && (
+                  <div
+                    className="article-content prose max-w-none text-gray-700 font-medium"
+                    dangerouslySetInnerHTML={{ __html: introDescHtml }}
+                  />
+                )}
+                <p>
+                  تأسست <strong>شركة قنديل للإستثمار العقاري وإدارة المشروعات</strong> في عام <strong>2001</strong> بخبرة تزيد عن <strong>24 عاماً</strong> في مجال الاستثمار العقاري، حيث قامت بتسليم أكثر من <strong>40 مشروعاً في التجمع الخامس</strong> و<strong>28 مشروعاً في مدينة الشروق</strong> بتصميمات هندسية فريدة تجمع بين الكلاسيكية الفخمة والحداثة العصرية.
+                </p>
+                <p>
+                  تركز الشركة حالياً على التوسع في أرقى أحياء <strong>القاهرة الجديدة</strong>، خاصة في مناطق واعدة ذات مستقبل استثماري رفيع مثل: <strong>النرجس الجديدة</strong>، <strong>النورث هاوس</strong>، و<strong>بيت الوطن</strong>.
+                </p>
+                <p className="p-4 bg-red-50/70 border-r-4 border-[#d61c23] rounded-l-xl text-gray-800 font-medium">
+                  جميع مشاريع الشركة <strong>مقاومة للزلازل</strong> ومصممة وفق أحدث الأكواد الإنشائية المعتمدة، مما يعكس التزامنا الأبدي بمعايير الأمان والجودة العالمية.
+                </p>
+              </div>
+            )}
 
             {/* Quick stats grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-gray-100">
@@ -161,8 +245,12 @@ export const WhyUs = () => {
           <div className="lg:col-span-5">
             <div className="relative rounded-3xl overflow-hidden shadow-xl border border-gray-100 bg-white group h-[320px] sm:h-[380px] md:h-[420px]">
               <img
-                src="/uploads/c0e82ea2-2b62-4d93-9803-d29ef73ac030.png"
-                alt="شركة قنديل للاستثمار العقاري"
+                src={
+                  introItem?.imageUrl
+                    ? getImageUrl(introItem.imageUrl)
+                    : '/uploads/c0e82ea2-2b62-4d93-9803-d29ef73ac030.png'
+                }
+                alt={introItem?.title || 'شركة قنديل للاستثمار العقاري'}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 onError={(e) => {
                   e.target.src = 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80';
@@ -173,7 +261,7 @@ export const WhyUs = () => {
         </div>
       </section>
 
-      {/* 3. Board of Directors / Leadership (Old Site PageSection 2, 3, 4) */}
+      {/* 3. Board of Directors / Leadership */}
       <section className="max-w-7xl mx-auto px-4">
         <div className="text-center max-w-2xl mx-auto mb-12">
           <div className="inline-flex items-center gap-2 text-[#d61c23] font-black text-xs uppercase tracking-wider bg-red-50 px-3 py-1.5 rounded-lg mb-2">
@@ -199,7 +287,6 @@ export const WhyUs = () => {
               }`}
             >
               <div>
-                {/* Photo or Avatar */}
                 <div className="mb-6 flex justify-center">
                   {member.image ? (
                     <div className="relative w-36 h-36 rounded-2xl overflow-hidden border-4 border-[#d61c23] shadow-lg">
@@ -259,11 +346,7 @@ export const WhyUs = () => {
               </div>
 
               <div className="pt-6 mt-6 border-t border-gray-100/10 text-center">
-                <span
-                  className={`text-[11px] font-bold ${
-                    member.featured ? 'text-gray-400' : 'text-gray-400'
-                  }`}
-                >
+                <span className="text-[11px] font-bold text-gray-400">
                   شركة قنديل للإستثمار العقاري
                 </span>
               </div>
@@ -272,143 +355,63 @@ export const WhyUs = () => {
         </div>
       </section>
 
-      {/* 4. Section: Finishing & Architectural Quality */}
-      <section className="max-w-7xl mx-auto px-4">
-        <div className="bg-white rounded-3xl p-6 sm:p-10 md:p-12 shadow-sm border border-gray-100 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-5 order-2 lg:order-1">
-            <div className="rounded-3xl overflow-hidden shadow-xl border border-gray-100 bg-white group h-[300px] sm:h-[360px] md:h-[400px]">
-              <img
-                src="/uploads/whyus-philosophy.jpg"
-                alt="فلسفتنا في الجودة والتصميم"
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                onError={(e) => {
-                  e.target.src = 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80';
-                }}
-              />
-            </div>
-          </div>
+      {/* 4, 5, 6+. Dynamic Editorial Sections from Dashboard (Philosophy, Mission, Vision, and any added sections) */}
+      {editorialItems.map((sec, idx) => {
+        const isImageLeft = idx % 2 === 0;
+        const secFullHtml = cleanHtml(sec.fullDescription);
+        const secDescHtml = cleanHtml(sec.description);
+        const BadgeIcon = idx === 0 ? Award : idx === 1 ? Target : Sparkles;
 
-          <div className="lg:col-span-7 space-y-6 order-1 lg:order-2">
-            <div className="inline-flex items-center gap-2 text-[#d61c23] font-black text-xs uppercase tracking-wider bg-red-50 px-3.5 py-1.5 rounded-full border border-red-100">
-              <Award className="w-4 h-4" />
-              <span>فلسفتنا في الجودة والتصميم المعماري</span>
-            </div>
-
-            <h2 className="text-2xl sm:text-3xl font-black text-gray-900 leading-snug">
-              أعلى معايير الجودة وأحدث التصميمات المعمارية
-            </h2>
-
-            <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
-              في قنديل للاستثمار العقاري، نحرص على تقديم مشاريع تتميز بأعلى معايير الجودة، حيث نستخدم <strong>أفضل خامات البناء</strong> ونضمن <strong>أعلى مستويات التشطيب</strong>.
-            </p>
-
-            <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
-              تتميز واجهاتنا الخارجية بتصميمات احترافية تجمع بين <strong>الأناقة الكلاسيكية والحديثة المعاصرة</strong> لتلبي كافة الأذواق والاحتياجات. بالإضافة إلى ذلك، نعتمد على خبراتنا التسويقية المتميزة لتقديم <strong>حلول استثمارية شاملة</strong> تضمن لعملائنا تحقيق أعلى العوائد والربحية، مما يجعلنا الشريك الأمثل لتحقيق النجاح في عالم الاستثمار العقاري.
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-              <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100">
-                <CheckCircle2 className="w-5 h-5 text-[#d61c23] shrink-0" />
-                <span className="text-xs font-bold text-gray-800">أفضل خامات البناء والخرسانات</span>
+        return (
+          <section key={sec.id} className="max-w-7xl mx-auto px-4">
+            <div className="bg-white rounded-3xl p-6 sm:p-10 md:p-12 shadow-sm border border-gray-100 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+              <div className={`lg:col-span-5 ${isImageLeft ? 'order-2 lg:order-1' : 'order-2 lg:order-2'}`}>
+                <div className="rounded-3xl overflow-hidden shadow-xl border border-gray-100 bg-white group h-[300px] sm:h-[360px] md:h-[400px]">
+                  <img
+                    src={
+                      sec.imageUrl
+                        ? getImageUrl(sec.imageUrl)
+                        : 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80'
+                    }
+                    alt={sec.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    onError={(e) => {
+                      e.target.src = 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80';
+                    }}
+                  />
+                </div>
               </div>
-              <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100">
-                <CheckCircle2 className="w-5 h-5 text-[#d61c23] shrink-0" />
-                <span className="text-xs font-bold text-gray-800">واجهات مودرن وفندقية راقية</span>
+
+              <div className={`lg:col-span-7 space-y-5 ${isImageLeft ? 'order-1 lg:order-2' : 'order-1 lg:order-1'}`}>
+                <div className="inline-flex items-center gap-2 text-[#d61c23] font-black text-xs uppercase tracking-wider bg-red-50 px-3.5 py-1.5 rounded-full border border-red-100">
+                  <BadgeIcon className="w-4 h-4" />
+                  <span>{sec.title}</span>
+                </div>
+
+                {sec.quote && sec.quote !== 'undefined' && (
+                  <h2 className="text-2xl sm:text-3xl font-black text-gray-900 leading-snug">
+                    {sec.quote}
+                  </h2>
+                )}
+
+                {secFullHtml ? (
+                  <div
+                    className="article-content prose max-w-none text-gray-600 text-sm sm:text-base leading-relaxed text-right"
+                    dangerouslySetInnerHTML={{ __html: secFullHtml }}
+                  />
+                ) : secDescHtml ? (
+                  <div
+                    className="article-content prose max-w-none text-gray-600 text-sm sm:text-base leading-relaxed text-right"
+                    dangerouslySetInnerHTML={{ __html: secDescHtml }}
+                  />
+                ) : null}
               </div>
-              <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100">
-                <CheckCircle2 className="w-5 h-5 text-[#d61c23] shrink-0" />
-                <span className="text-xs font-bold text-gray-800">حلول استثمارية وعوائد مضمونة</span>
-              </div>
-              <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100">
-                <CheckCircle2 className="w-5 h-5 text-[#d61c23] shrink-0" />
-                <span className="text-xs font-bold text-gray-800">تسليم فندقي متكامل ودقيق</span>
-              </div>
             </div>
-          </div>
-        </div>
-      </section>
+          </section>
+        );
+      })}
 
-      {/* 5. Section: Strategic Vision */}
-      <section className="max-w-7xl mx-auto px-4">
-        <div className="bg-white rounded-3xl p-6 sm:p-10 md:p-12 shadow-sm border border-gray-100 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 text-[#d61c23] font-black text-xs uppercase tracking-wider bg-red-50 px-3.5 py-1.5 rounded-full border border-red-100">
-              <Target className="w-4 h-4" />
-              <span>رسالتنا والشراكة المجتمعية المستدامة</span>
-            </div>
-
-            <h2 className="text-2xl sm:text-3xl font-black text-gray-900 leading-snug">
-              حلول عقارية متكاملة تعكس رؤية مصر المستقبلية
-            </h2>
-
-            <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
-              تسعى قنديل للاستثمار العقاري إلى تقديم <strong>حلول عقارية متكاملة وذات جودة عالية</strong> تُلبي احتياجات عملائنا وتُحقق تطلعاتهم. نلتزم بتطوير مشاريع مبتكرة تعكس رؤية مصر المستقبلية، مع التركيز على المدن الجديدة والمناطق ذات الإمكانات الواعدة.
-            </p>
-
-            <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
-              نحرص على بناء <strong>شراكات قوية ومستدامة</strong> مع عملائنا وشركائنا، من خلال الالتزام بأعلى معايير الشفافية والجودة، والإسهام الفاعل في تنمية المجتمع وخدمة الصالح العام.
-            </p>
-
-            <div className="p-6 bg-gradient-to-r from-red-50 to-orange-50 border-r-4 border-[#d61c23] rounded-2xl">
-              <p className="text-xs sm:text-sm font-bold text-gray-800 leading-relaxed">
-                "رؤيتنا لا تقتصر على تسليم وحدات سكنية فقط، بل تمتد لبناء بيئة حياة متكاملة ومستدامة تمنح عملاءنا راحة البال واستثماراً آمناً للأجيال القادمة."
-              </p>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5">
-            <div className="rounded-3xl overflow-hidden shadow-xl border border-gray-100 bg-white group h-[300px] sm:h-[360px] md:h-[400px]">
-              <img
-                src="/uploads/whyus-mission.jpg"
-                alt="رسالتنا والحلول العقارية"
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                onError={(e) => {
-                  e.target.src = 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80';
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 6. Section: Expansion & Community Leadership */}
-      <section className="max-w-7xl mx-auto px-4">
-        <div className="bg-white rounded-3xl p-6 sm:p-10 md:p-12 shadow-sm border border-gray-100 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-5 order-2 lg:order-1">
-            <div className="rounded-3xl overflow-hidden shadow-xl border border-gray-100 bg-white group h-[300px] sm:h-[360px] md:h-[400px]">
-              <img
-                src="/uploads/whyus-vision.jpg"
-                alt="أهدافنا ورؤيتنا التوسعية"
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                onError={(e) => {
-                  e.target.src = 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=80';
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="lg:col-span-7 space-y-6 order-1 lg:order-2">
-            <div className="inline-flex items-center gap-2 text-[#d61c23] font-black text-xs uppercase tracking-wider bg-red-50 px-3.5 py-1.5 rounded-full border border-red-100">
-              <Sparkles className="w-4 h-4" />
-              <span>أهدافنا ورؤيتنا في الريادة والتوسع</span>
-            </div>
-
-            <h2 className="text-2xl sm:text-3xl font-black text-gray-900 leading-snug">
-              ريادة السوق العقاري والتوسع في المدن الجديدة
-            </h2>
-
-            <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
-              تسعى الشركة جاهدة لتحقيق الريادة والتميز في سوق العقارات المصري، معتمدة في ذلك على أسس راسخة من الالتزام بتنفيذ المشاريع بأعلى معايير الجودة، وكسب <strong>ثقة العملاء</strong> التي تعد الركيزة الأساسية لنجاحنا. ولا يمكن أن نصل إلى هذا المستوى من التميز دون الدعم والثقة الغالية التي يمنحنا إياها عملاؤنا، ونفخر بذلك.
-            </p>
-
-            <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
-              كما نطمح إلى <strong>توسيع نطاق أعمالنا وزيادة انتشارنا الجغرافي</strong>، خاصة في المدن الجديدة، بما يعكس رؤيتنا الطموحة لتلبية احتياجات السوق العقاري المصري. ونحرص دائماً على أن تكون جهودنا موجهة نحو خدمة المجتمع والإسهام في تحقيق الصالح العام، انطلاقاً من إيماننا بدورنا الفاعل في تنمية المجتمع ودفع عجلة التطوير العقاري في مصر.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 7. Pillars Section: 4 Core Pillars */}
+      {/* 7. Pillars Section: 4 Core Pillars (Dynamic from DB + Clickable to /whyus/[id]) */}
       <section className="bg-white py-16 border-y border-gray-100">
         <div className="max-w-7xl mx-auto px-4">
           <div className="text-center max-w-2xl mx-auto mb-12">
@@ -419,50 +422,72 @@ export const WhyUs = () => {
               الركائز الأساسية لشركة قنديل
             </h2>
             <p className="text-gray-500 text-sm">
-              مبادئ مهنية وأخلاقية وضعناها كدستور عمل متكامل منذ أول يوم عمل لنا.
+              مبادئ مهنية وأخلاقية وضعناها كدستور عمل متكامل منذ أول يوم عمل لنا — اضغط على أي ركيزة لقراءة التفاصيل الكاملة.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="bg-gray-50 hover:bg-white p-8 rounded-3xl shadow-sm hover:shadow-md border border-gray-100 text-center transition-all group">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-[#d61c23]/10 text-[#d61c23] flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                <ShieldCheck className="w-8 h-8" />
-              </div>
-              <h3 className="text-xl font-black text-gray-900 mb-2">الثقة</h3>
-              <p className="text-gray-600 text-xs sm:text-sm leading-relaxed">
-                نبني جسوراً متينة من الشفافية والصدق المتبادل، فالثقة هي أساس كل حجر نضعه.
-              </p>
-            </div>
+            {pillarItems.map((pillar) => {
+              const t = pillar.title || '';
+              const IconComp =
+                t.includes('الثقة') || t.includes('ثقة')
+                  ? ShieldCheck
+                  : t.includes('التزام') || t.includes('إلتزام')
+                  ? CheckCircle2
+                  : t.includes('الجودة') || t.includes('جودة')
+                  ? Award
+                  : Handshake;
+              const plainDesc = (pillar.description || '').replace(/<[^>]*>/g, '').trim();
 
-            <div className="bg-gray-50 hover:bg-white p-8 rounded-3xl shadow-sm hover:shadow-md border border-gray-100 text-center transition-all group">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-[#d61c23]/10 text-[#d61c23] flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                <CheckCircle2 className="w-8 h-8" />
-              </div>
-              <h3 className="text-xl font-black text-gray-900 mb-2">الإلتزام</h3>
-              <p className="text-gray-600 text-xs sm:text-sm leading-relaxed">
-                الالتزام بمواعيد التسليم الدقيقة وبنود التعاقد والمواصفات التشطيبية المعتمدة.
-              </p>
-            </div>
+              return (
+                <Link
+                  key={pillar.id}
+                  to={`/whyus/${pillar.id}`}
+                  className="bg-gray-50 hover:bg-white rounded-3xl shadow-sm hover:shadow-xl hover:-translate-y-1 border border-gray-100 text-center transition-all group overflow-hidden flex flex-col justify-between"
+                >
+                  <div>
+                    {pillar.imageUrl ? (
+                      <div className="relative h-36 bg-slate-900 overflow-hidden">
+                        <img
+                          src={getImageUrl(pillar.imageUrl)}
+                          alt={pillar.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          onError={(e) => {
+                            e.target.style.display = 'none';
+                          }}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent"></div>
+                        <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 w-12 h-12 rounded-2xl bg-white text-[#d61c23] shadow-md flex items-center justify-center border border-red-50 group-hover:bg-[#d61c23] group-hover:text-white transition-colors">
+                          <IconComp className="w-6 h-6" />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="pt-8">
+                        <div className="w-16 h-16 mx-auto rounded-2xl bg-[#d61c23]/10 text-[#d61c23] flex items-center justify-center group-hover:scale-110 transition-transform">
+                          <IconComp className="w-8 h-8" />
+                        </div>
+                      </div>
+                    )}
 
-            <div className="bg-gray-50 hover:bg-white p-8 rounded-3xl shadow-sm hover:shadow-md border border-gray-100 text-center transition-all group">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-[#d61c23]/10 text-[#d61c23] flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                <Award className="w-8 h-8" />
-              </div>
-              <h3 className="text-xl font-black text-gray-900 mb-2">الجودة</h3>
-              <p className="text-gray-600 text-xs sm:text-sm leading-relaxed">
-                استخدام أجود خامات البناء ومواصفات قياسية مضادة للزلازل وتشطيبات راقية تدوم.
-              </p>
-            </div>
+                    <div className={`px-6 ${pillar.imageUrl ? 'pt-8 pb-4' : 'py-5'}`}>
+                      <h3 className="text-xl font-black text-gray-900 group-hover:text-[#d61c23] transition-colors mb-2">
+                        {pillar.title}
+                      </h3>
+                      <p className="text-gray-600 text-xs sm:text-sm leading-relaxed line-clamp-3">
+                        {plainDesc}
+                      </p>
+                    </div>
+                  </div>
 
-            <div className="bg-gray-50 hover:bg-white p-8 rounded-3xl shadow-sm hover:shadow-md border border-gray-100 text-center transition-all group">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-[#d61c23]/10 text-[#d61c23] flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                <Handshake className="w-8 h-8" />
-              </div>
-              <h3 className="text-xl font-black text-gray-900 mb-2">المصداقية</h3>
-              <p className="text-gray-600 text-xs sm:text-sm leading-relaxed">
-                وضوح تام في كافة التعاملات وخدمة عملاء مستمرة ودعم قانوني وفني بعد الاستلام.
-              </p>
-            </div>
+                  <div className="px-6 pb-6 pt-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#d61c23] group-hover:gap-2.5 transition-all">
+                      <span>اقرأ التفاصيل الكاملة</span>
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -480,7 +505,7 @@ export const WhyUs = () => {
 
         <div className="rounded-3xl overflow-hidden shadow-2xl max-w-4xl mx-auto aspect-video bg-black">
           <iframe
-            src="https://www.youtube.com/embed/5oXlbsDoiPE"
+            src={videoUrl}
             title="فيديو شركة قنديل"
             className="w-full h-full border-0"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -506,11 +531,11 @@ export const WhyUs = () => {
               تواصل معنا الآن
             </Link>
             <a
-              href="tel:19473"
+              href={`tel:${hotline}`}
               className="px-8 py-3.5 rounded-full bg-white/10 hover:bg-white text-white hover:text-[#d61c23] font-bold text-sm border border-white/20 transition-all flex items-center gap-2"
             >
               <Phone className="w-4 h-4" />
-              <span>اتصل بالخط الساخن: 19473</span>
+              <span>اتصل بالخط الساخن: {hotline}</span>
             </a>
           </div>
         </div>

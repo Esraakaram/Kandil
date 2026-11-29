@@ -306,45 +306,83 @@ export const Home = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow text-center group">
-            <div className="w-14 h-14 mx-auto rounded-full bg-[#d61c23]/10 text-[#d61c23] flex items-center justify-center mb-4 group-hover:bg-[#d61c23] group-hover:text-white transition-colors">
-              <ShieldCheck className="w-7 h-7" />
-            </div>
-            <h3 className="text-lg font-black text-gray-800 mb-2">الثقة</h3>
-            <p className="text-gray-600 text-xs leading-relaxed">
-              سجل حافل بالنزاهة والشفافية في كافة مراحل التعاقد والتسليم مع عملائنا الكرام.
-            </p>
-          </div>
+          {(() => {
+            const defaultPillars = [
+              { id: 2, title: 'الثقة', description: 'سجل حافل بالنزاهة والشفافية في كافة مراحل التعاقد والتسليم مع عملائنا الكرام.', imageUrl: '' },
+              { id: 4, title: 'الجودة', description: 'تطبيق أدق المواصفات الهندسية ومواد البناء الفاخرة مع رقابة جودة دائمة.', imageUrl: '' },
+              { id: 3, title: 'الإلتزام', description: 'تسليم المشروعات في المواعيد المحددة مع وفاء كامل بكافة البنود والمزايا.', imageUrl: '' },
+              { id: 5, title: 'المصداقية', description: 'شراكة حقيقية تمتد لما بعد البيع مع خدمات صيانة وإدارة مرافق متطورة.', imageUrl: '' }
+            ];
+            const dbPillars = Array.isArray(whyUsItems)
+              ? whyUsItems.filter((item) => {
+                  const t = item.title || '';
+                  return t.includes('الثقة') || t.includes('ثقة') || t.includes('التزام') || t.includes('إلتزام') || t.includes('الجودة') || t.includes('جودة') || t.includes('المصداقية') || t.includes('مصداقية');
+                })
+              : [];
+            const displayPillars = dbPillars.length > 0 ? dbPillars.slice(0, 4) : (whyUsItems.length > 1 ? whyUsItems.slice(1, 5) : defaultPillars);
 
-          <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow text-center group">
-            <div className="w-14 h-14 mx-auto rounded-full bg-[#d61c23]/10 text-[#d61c23] flex items-center justify-center mb-4 group-hover:bg-[#d61c23] group-hover:text-white transition-colors">
-              <Award className="w-7 h-7" />
-            </div>
-            <h3 className="text-lg font-black text-gray-800 mb-2">الجودة</h3>
-            <p className="text-gray-600 text-xs leading-relaxed">
-              تطبيق أدق المواصفات الهندسية ومواد البناء الفاخرة مع رقابة جودة دائمة.
-            </p>
-          </div>
+            return displayPillars.map((pillar) => {
+              const t = pillar.title || '';
+              const IconComp =
+                t.includes('الثقة') || t.includes('ثقة')
+                  ? ShieldCheck
+                  : t.includes('الجودة') || t.includes('جودة')
+                  ? Award
+                  : t.includes('التزام') || t.includes('إلتزام')
+                  ? CheckCircle2
+                  : Handshake;
+              const cleanDesc = (pillar.description || '').replace(/<[^>]*>/g, '').trim();
 
-          <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow text-center group">
-            <div className="w-14 h-14 mx-auto rounded-full bg-[#d61c23]/10 text-[#d61c23] flex items-center justify-center mb-4 group-hover:bg-[#d61c23] group-hover:text-white transition-colors">
-              <CheckCircle2 className="w-7 h-7" />
-            </div>
-            <h3 className="text-lg font-black text-gray-800 mb-2">الالتزام</h3>
-            <p className="text-gray-600 text-xs leading-relaxed">
-              تسليم المشروعات في المواعيد المحددة مع وفاء كامل بكافة البنود والمزايا.
-            </p>
-          </div>
+              return (
+                <Link
+                  key={pillar.id}
+                  to={`/whyus/${pillar.id}`}
+                  className="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-center group overflow-hidden flex flex-col justify-between"
+                >
+                  <div>
+                    {pillar.imageUrl ? (
+                      <div className="relative h-36 bg-slate-900 overflow-hidden">
+                        <img
+                          src={getImageUrl(pillar.imageUrl)}
+                          alt={pillar.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          onError={(e) => {
+                            e.target.style.display = 'none';
+                          }}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent"></div>
+                        <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 w-12 h-12 rounded-full bg-white text-[#d61c23] shadow-md flex items-center justify-center border-2 border-red-50 group-hover:bg-[#d61c23] group-hover:text-white transition-colors">
+                          <IconComp className="w-6 h-6" />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="pt-6">
+                        <div className="w-14 h-14 mx-auto rounded-full bg-[#d61c23]/10 text-[#d61c23] flex items-center justify-center group-hover:bg-[#d61c23] group-hover:text-white transition-colors">
+                          <IconComp className="w-7 h-7" />
+                        </div>
+                      </div>
+                    )}
 
-          <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow text-center group">
-            <div className="w-14 h-14 mx-auto rounded-full bg-[#d61c23]/10 text-[#d61c23] flex items-center justify-center mb-4 group-hover:bg-[#d61c23] group-hover:text-white transition-colors">
-              <Handshake className="w-7 h-7" />
-            </div>
-            <h3 className="text-lg font-black text-gray-800 mb-2">المصداقية</h3>
-            <p className="text-gray-600 text-xs leading-relaxed">
-              شراكة حقيقية تمتد لما بعد البيع مع خدمات صيانة وإدارة مرافق متطورة.
-            </p>
-          </div>
+                    <div className={`px-6 ${pillar.imageUrl ? 'pt-8 pb-4' : 'py-4'}`}>
+                      <h3 className="text-lg font-black text-gray-800 group-hover:text-[#d61c23] transition-colors mb-2">
+                        {pillar.title}
+                      </h3>
+                      <p className="text-gray-600 text-xs leading-relaxed line-clamp-3">
+                        {cleanDesc}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="px-6 pb-5 pt-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#d61c23] group-hover:gap-2.5 transition-all">
+                      <span>اقرأ المزيد</span>
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </Link>
+              );
+            });
+          })()}
         </div>
       </section>
 
