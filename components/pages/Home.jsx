@@ -313,13 +313,14 @@ export const Home = () => {
               { id: 3, title: 'الإلتزام', description: 'تسليم المشروعات في المواعيد المحددة مع وفاء كامل بكافة البنود والمزايا.', imageUrl: '' },
               { id: 5, title: 'المصداقية', description: 'شراكة حقيقية تمتد لما بعد البيع مع خدمات صيانة وإدارة مرافق متطورة.', imageUrl: '' }
             ];
-            const dbPillars = Array.isArray(whyUsItems)
-              ? whyUsItems.filter((item) => {
-                  const t = item.title || '';
-                  return t.includes('الثقة') || t.includes('ثقة') || t.includes('التزام') || t.includes('إلتزام') || t.includes('الجودة') || t.includes('جودة') || t.includes('المصداقية') || t.includes('مصداقية');
-                })
+            const nonBoardItems = Array.isArray(whyUsItems)
+              ? whyUsItems.filter((item) => !(item.quote || '').startsWith('BOARD'))
               : [];
-            const displayPillars = dbPillars.length > 0 ? dbPillars.slice(0, 4) : (whyUsItems.length > 1 ? whyUsItems.slice(1, 5) : defaultPillars);
+            const dbPillars = nonBoardItems.filter((item) => {
+              const t = item.title || '';
+              return t.includes('الثقة') || t.includes('ثقة') || t.includes('التزام') || t.includes('إلتزام') || t.includes('الجودة') || t.includes('جودة') || t.includes('المصداقية') || t.includes('مصداقية');
+            });
+            const displayPillars = dbPillars.length > 0 ? dbPillars.slice(0, 4) : (nonBoardItems.length > 1 ? nonBoardItems.slice(1, 5) : defaultPillars);
 
             return displayPillars.map((pillar) => {
               const t = pillar.title || '';
@@ -341,7 +342,7 @@ export const Home = () => {
                 >
                   <div>
                     {pillar.imageUrl ? (
-                      <div className="relative h-36 bg-slate-900 overflow-hidden">
+                      <div className="relative h-40 bg-slate-900 overflow-hidden">
                         <img
                           src={getImageUrl(pillar.imageUrl)}
                           alt={pillar.title}
@@ -350,10 +351,7 @@ export const Home = () => {
                             e.target.style.display = 'none';
                           }}
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent"></div>
-                        <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 w-12 h-12 rounded-full bg-white text-[#d61c23] shadow-md flex items-center justify-center border-2 border-red-50 group-hover:bg-[#d61c23] group-hover:text-white transition-colors">
-                          <IconComp className="w-6 h-6" />
-                        </div>
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent"></div>
                       </div>
                     ) : (
                       <div className="pt-6">
@@ -363,7 +361,7 @@ export const Home = () => {
                       </div>
                     )}
 
-                    <div className={`px-6 ${pillar.imageUrl ? 'pt-8 pb-4' : 'py-4'}`}>
+                    <div className="px-6 py-5">
                       <h3 className="text-lg font-black text-gray-800 group-hover:text-[#d61c23] transition-colors mb-2">
                         {pillar.title}
                       </h3>

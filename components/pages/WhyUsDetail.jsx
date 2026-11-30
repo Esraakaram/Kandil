@@ -104,7 +104,9 @@ export const WhyUsDetail = () => {
   const cleanQuote = item.quote && item.quote !== 'undefined' && item.quote !== 'null' ? item.quote.trim() : '';
   const cleanDescHtml = cleanLegacyHtml(item.description);
   const cleanFullHtml = cleanLegacyHtml(item.fullDescription);
-  const otherItems = allItems.filter((x) => String(x.id) !== String(item.id)).slice(0, 4);
+  const otherItems = allItems
+    .filter((x) => String(x.id) !== String(item.id) && !(x.quote || '').startsWith('BOARD'))
+    .slice(0, 4);
 
   return (
     <div className="pb-20 bg-gray-50/50 space-y-12">

@@ -99,50 +99,51 @@ export const WhyUs = () => {
       });
   }, []);
 
-  // Split DB items into: Intro (id=1 or "لماذا قنديل"), 4 Core Pillars, and Editorial Sections (Philosophy/Mission/Vision/Custom)
+  // Split DB items into: Board of Directors, Intro (id=1 or "لماذا قنديل"), 4 Core Pillars, and Editorial Sections
+  const boardItems = whyUsItems.filter((i) => (i.quote || '').startsWith('BOARD'));
+  const nonBoardItems = whyUsItems.filter((i) => !(i.quote || '').startsWith('BOARD'));
   const introItem =
-    whyUsItems.find((i) => i.id === 1 || (i.title || '').includes('لماذا قنديل')) || whyUsItems[0] || null;
-  const pillarItems = whyUsItems.filter((i) => i.id !== introItem?.id && isPillarTitle(i.title));
-  const editorialItems = whyUsItems.filter(
+    nonBoardItems.find((i) => i.id === 1 || (i.title || '').includes('لماذا قنديل')) || nonBoardItems[0] || null;
+  const pillarItems = nonBoardItems.filter((i) => i.id !== introItem?.id && isPillarTitle(i.title));
+  const editorialItems = nonBoardItems.filter(
     (i) => i.id !== introItem?.id && !pillarItems.some((p) => p.id === i.id)
   );
 
-  // Board Leadership
-  const boardMembers = [
-    {
-      title: 'رئيس مجلس الإدارة',
-      name: 'م / أشرف بكر قنديل',
-      image: '/assets/Images/whyus/fb22a711-1636-41c8-9266-d6530d87f084.jpg',
-      points: [
-        'خبرة أكثر من 28 عاماً في الهندسة والتشييد',
-        'عضو مؤسس جمعية مطوري القاهرة الجديدة',
-        'رئيس لجنة اللائحة وميثاق الشرف للمطورين'
-      ],
-      featured: true
-    },
-    {
-      title: 'نائب رئيس مجلس الإدارة',
-      name: 'أ / محمود حلمي محمد',
-      image: null,
-      points: [
-        'عضو مجلس الإدارة',
-        'مدير تسويق القطاع الداخلي والخارجي بشركة قنديل للإستثمار العقاري وإدارة المشروعات',
-        'استراتيجيات تسويقية متقدمة لأكثر من 20 عاماً'
-      ],
-      featured: false
-    },
-    {
-      title: 'نائب ثان رئيس مجلس الإدارة',
-      name: 'أ / منه الله وحيد علي',
-      image: null,
-      points: [
-        'العضو المنتدب لشركة قنديل للإستثمار العقاري',
-        'مديرة المبيعات والتطوير التجاري',
-        'محامٍ بالنقض (تخصص عقود عقارية واستثمارية)'
-      ],
-      featured: false
-    }
-  ];
+  // Dynamic Board Leadership mapped from DB (with fallback while loading)
+  const boardMembers =
+    boardItems.length > 0
+      ? boardItems.map((m) => {
+          const rawQuote = m.quote || '';
+          const featured = rawQuote.startsWith('BOARD_FEATURED:');
+          const roleTitle = rawQuote.replace(/^BOARD(_FEATURED)?:/, '').trim() || 'عضو مجلس الإدارة';
+          const points = (m.description || '')
+            .replace(/<[^>]*>/g, '\n')
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          return {
+            id: m.id,
+            title: roleTitle,
+            name: m.title,
+            image: m.imageUrl ? getImageUrl(m.imageUrl) : null,
+            points,
+            featured
+          };
+        })
+      : [
+          {
+            id: 'def-1',
+            title: 'رئيس مجلس الإدارة',
+            name: 'م / أشرف بكر قنديل',
+            image: '/assets/Images/whyus/fb22a711-1636-41c8-9266-d6530d87f084.jpg',
+            points: [
+              'خبرة أكثر من 28 عاماً في الهندسة والتشييد',
+              'عضو مؤسس جمعية مطوري القاهرة الجديدة',
+              'رئيس لجنة اللائحة وميثاق الشرف للمطورين'
+            ],
+            featured: true
+          }
+        ];
 
   const introFullHtml = cleanHtml(introItem?.fullDescription);
   const introDescHtml = cleanHtml(introItem?.description);
@@ -447,7 +448,7 @@ export const WhyUs = () => {
                 >
                   <div>
                     {pillar.imageUrl ? (
-                      <div className="relative h-36 bg-slate-900 overflow-hidden">
+                      <div className="relative h-40 bg-slate-900 overflow-hidden">
                         <img
                           src={getImageUrl(pillar.imageUrl)}
                           alt={pillar.title}
@@ -456,10 +457,7 @@ export const WhyUs = () => {
                             e.target.style.display = 'none';
                           }}
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent"></div>
-                        <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 w-12 h-12 rounded-2xl bg-white text-[#d61c23] shadow-md flex items-center justify-center border border-red-50 group-hover:bg-[#d61c23] group-hover:text-white transition-colors">
-                          <IconComp className="w-6 h-6" />
-                        </div>
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent"></div>
                       </div>
                     ) : (
                       <div className="pt-8">
@@ -469,7 +467,7 @@ export const WhyUs = () => {
                       </div>
                     )}
 
-                    <div className={`px-6 ${pillar.imageUrl ? 'pt-8 pb-4' : 'py-5'}`}>
+                    <div className="px-6 py-5">
                       <h3 className="text-xl font-black text-gray-900 group-hover:text-[#d61c23] transition-colors mb-2">
                         {pillar.title}
                       </h3>
