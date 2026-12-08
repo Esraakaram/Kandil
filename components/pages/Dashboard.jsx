@@ -311,6 +311,132 @@ const ImageUploader = ({ label, value, onChange, placeholder = 'اختر صور�
   );
 };
 
+const MultiImageUploader = ({ label = 'معرض الصور (رفع عدة صور)', values = [], onChange }) => {
+  const fileInputRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState(null);
+
+  const safeValues = (Array.isArray(values) ? values : [])
+    .map((v) => (typeof v === 'string' ? v : v?.imageName || v?.url || ''))
+    .filter(Boolean);
+
+  const handleFilesChange = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setError(null);
+    setUploading(true);
+    try {
+      const uploadedUrls = [];
+      for (const rawFile of files) {
+        if (rawFile.size > 15 * 1024 * 1024) {
+          throw new Error(`الملف ${rawFile.name} كبير جداً (الحد الأقصى 15MB)`);
+        }
+        const fileToUpload = await compressImageFile(rawFile, 1400, 0.78);
+        const res = await api.uploadImage(fileToUpload);
+        if (res && res.url) {
+          uploadedUrls.push(res.url);
+        }
+      }
+      if (uploadedUrls.length > 0) {
+        onChange([...safeValues, ...uploadedUrls]);
+      }
+    } catch (err) {
+      console.error('Multi image upload error:', err);
+      setError(err?.message || 'حدث خطأ أثناء رفع الصور');
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemove = (idx) => {
+    onChange(safeValues.filter((_, i) => i !== idx));
+  };
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between">
+        {label && <label className="block text-xs font-bold text-gray-700">{label}</label>}
+        <span className="text-[11px] font-bold text-gray-400">{safeValues.length} صور مرفوعة</span>
+      </div>
+
+      <div className="p-4 border border-dashed border-gray-300 rounded-2xl bg-gray-50/70 space-y-4">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={handleFilesChange}
+          className="hidden"
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 text-xs font-bold shadow-sm transition disabled:opacity-50 cursor-pointer"
+          >
+            {uploading ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#d61c23]" />
+                <span>جاري رفع وضغط الصور...</span>
+              </>
+            ) : (
+              <>
+                <ImagePlus className="w-3.5 h-3.5 text-[#d61c23]" />
+                <span>+ رفع صور الواجهة والمداخل (يمكن اختيار أكثر من صورة)</span>
+              </>
+            )}
+          </button>
+
+          {safeValues.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="text-red-500 hover:text-red-700 text-[11px] font-bold px-2 py-1"
+            >
+              مسح كل الصور
+            </button>
+          )}
+        </div>
+
+        {safeValues.length > 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {safeValues.map((imgUrl, idx) => (
+              <div
+                key={idx}
+                className="relative group h-24 rounded-xl overflow-hidden border border-gray-200 bg-white shadow-xs"
+              >
+                <img
+                  src={getImageUrl(imgUrl)}
+                  alt={`معرض ${idx + 1}`}
+                  className="w-full h-full object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleRemove(idx)}
+                  className="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shadow hover:bg-red-700 transition cursor-pointer"
+                  title="حذف الصورة"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-[11px] text-gray-400 text-center py-2">
+            لا توجد صور في معرض الواجهة والمداخل بعد. اضغط على الزر أعلاه لرفع الصور.
+          </p>
+        )}
+
+        {error && <p className="text-[11px] text-red-500 font-bold">{error}</p>}
+      </div>
+    </div>
+  );
+};
+
 const PdfUploader = ({ label = 'ملف البروشور / PDF الخاص بالمشروع (رفع ملف)', value, onChange }) => {
   const fileInputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
@@ -829,6 +955,8 @@ export const Dashboard = () => {
 
   // Company Settings Form State
   const [savingCompanySettings, setSavingCompanySettings] = useState(false);
+  const [savingProject, setSavingProject] = useState(false);
+  const [newAdvInput, setNewAdvInput] = useState('');
   const [companySettings, setCompanySettings] = useState({
     hotline: '19473',
     whatsapp: '01000019473',
@@ -1120,7 +1248,8 @@ export const Dashboard = () => {
   // --- Handlers: Projects ---
   const handleSaveProject = async (e) => {
     e.preventDefault();
-    if (!editingProject) return;
+    if (!editingProject || savingProject) return;
+    setSavingProject(true);
     try {
       if (editingProject.id) {
         const res = await fetch(`/api/admin/projects/${editingProject.id}`, {
@@ -1155,6 +1284,8 @@ export const Dashboard = () => {
     } catch (err) {
       console.error(err);
       showToast(err.message || 'حدث خطأ أثناء حفظ المشروع');
+    } finally {
+      setSavingProject(false);
     }
   };
 
@@ -3184,6 +3315,26 @@ export const Dashboard = () => {
                       </div>
 
                       <div className="sm:col-span-2">
+                        <MultiImageUploader
+                          label="صور الواجهة والمداخل (معرض المشروع)"
+                          values={editingProject.images || []}
+                          onChange={(imgs) =>
+                            setEditingProject({ ...editingProject, images: imgs })
+                          }
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <ImageUploader
+                          label="صورة خريطة موقع المشروع (Map Image)"
+                          value={editingProject.locationImage || ''}
+                          onChange={(url) =>
+                            setEditingProject({ ...editingProject, locationImage: url })
+                          }
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
                         <PdfUploader
                           label="ملف البروشور / PDF الخاص بالمشروع (رفع ملف)"
                           value={editingProject.pdfFile || ''}
@@ -3191,6 +3342,218 @@ export const Dashboard = () => {
                             setEditingProject({ ...editingProject, pdfFile: url })
                           }
                         />
+                      </div>
+
+                      {/* Landmarks / Nearby Locations Repeater */}
+                      <div className="sm:col-span-2 bg-gray-50/80 p-4 rounded-2xl border border-gray-200 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <label className="block text-xs font-black text-gray-800">
+                              أهم المعالم والمحاور القريبة (خريطة الوصول)
+                            </label>
+                            <span className="text-[11px] text-gray-500">
+                              تظهر بجانب خريطة المشروع (مثال: 5 دقائق من مسجد فاطمة الشربتلي)
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const current = Array.isArray(editingProject.locationProjects)
+                                ? editingProject.locationProjects
+                                : [];
+                              setEditingProject({
+                                ...editingProject,
+                                locationProjects: [...current, { id: Date.now(), time: '5', nameOfStreet: '' }]
+                              });
+                            }}
+                            className="flex items-center gap-1 bg-white border border-gray-300 hover:border-[#d61c23] text-gray-800 hover:text-[#d61c23] font-bold px-3 py-1.5 rounded-xl text-xs shadow-xs transition cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>إضافة معلم</span>
+                          </button>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          {(Array.isArray(editingProject.locationProjects) ? editingProject.locationProjects : []).map((loc, idx) => (
+                            <div key={loc.id || idx} className="flex items-center gap-2 bg-white p-2.5 rounded-xl border border-gray-200">
+                              <input
+                                type="text"
+                                value={loc.time || ''}
+                                onChange={(e) => {
+                                  const next = [...(editingProject.locationProjects || [])];
+                                  next[idx] = { ...next[idx], time: e.target.value };
+                                  setEditingProject({ ...editingProject, locationProjects: next });
+                                }}
+                                placeholder="5"
+                                className="w-20 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-center font-mono font-bold text-[#d61c23] focus:outline-none focus:border-[#d61c23]"
+                                title="المدة بالدقائق"
+                              />
+                              <span className="text-[11px] font-bold text-gray-500 shrink-0">دقائق عن:</span>
+                              <input
+                                type="text"
+                                value={loc.nameOfStreet || ''}
+                                onChange={(e) => {
+                                  const next = [...(editingProject.locationProjects || [])];
+                                  next[idx] = { ...next[idx], nameOfStreet: e.target.value };
+                                  setEditingProject({ ...editingProject, locationProjects: next });
+                                }}
+                                placeholder="اسم المعلم أو المحور (مثال: الجامعة الألمانية)"
+                                className="flex-1 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-800 focus:outline-none focus:border-[#d61c23]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = (editingProject.locationProjects || []).filter((_, i) => i !== idx);
+                                  setEditingProject({ ...editingProject, locationProjects: next });
+                                }}
+                                className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition cursor-pointer"
+                                title="حذف المعلم"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ))}
+                          {(!editingProject.locationProjects || editingProject.locationProjects.length === 0) && (
+                            <p className="text-[11px] text-gray-400 text-center py-2">
+                              لا توجد معالم مضافة بعد. اضغط على "إضافة معلم" لإضافة المعالم القريبة من المشروع.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Advantages / Hotel Services Repeater */}
+                      <div className="sm:col-span-2 bg-gray-50/80 p-4 rounded-2xl border border-gray-200 space-y-3">
+                        <div>
+                          <label className="block text-xs font-black text-gray-800">
+                            مميزات وخدمات المشروع الفندقية
+                          </label>
+                          <span className="text-[11px] text-gray-500">
+                            أضف المميزات الخاصة بالمشروع أو اختر سريعاً من المميزات الجاهزة بالأسفل
+                          </span>
+                        </div>
+
+                        {/* Add custom advantage */}
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={newAdvInput}
+                            onChange={(e) => setNewAdvInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                const trimmed = newAdvInput.trim();
+                                if (!trimmed) return;
+                                const current = Array.isArray(editingProject.advantageProjects)
+                                  ? editingProject.advantageProjects
+                                  : [];
+                                setEditingProject({
+                                  ...editingProject,
+                                  advantageProjects: [...current, { id: Date.now(), text: trimmed }]
+                                });
+                                setNewAdvInput('');
+                              }
+                            }}
+                            placeholder="اكتب ميزة جديدة واضغط إضافة (مثال: مداخل رخام فندقية)..."
+                            className="flex-1 bg-white border border-gray-200 rounded-xl px-4 py-2 text-xs text-gray-800 focus:outline-none focus:border-[#d61c23]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const trimmed = newAdvInput.trim();
+                              if (!trimmed) return;
+                              const current = Array.isArray(editingProject.advantageProjects)
+                                ? editingProject.advantageProjects
+                                : [];
+                              setEditingProject({
+                                ...editingProject,
+                                advantageProjects: [...current, { id: Date.now(), text: trimmed }]
+                              });
+                              setNewAdvInput('');
+                            }}
+                            className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2 rounded-xl text-xs transition cursor-pointer shrink-0"
+                          >
+                            + إضافة
+                          </button>
+                        </div>
+
+                        {/* Quick-add preset chips */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            'واجهات مودرن فاخرة',
+                            'أمن وحراسة 24 ساعة',
+                            'انتركم مرئي',
+                            'مداخل رخام فندقية مستوردة',
+                            'جراج خاص',
+                            'أسانسير ومصاعد حديثة',
+                            'دش مركزي',
+                            'ألوميتال عازل للصوت',
+                            'باب مصفح',
+                            'كاميرات مراقبة'
+                          ].map((preset) => {
+                            const current = Array.isArray(editingProject.advantageProjects)
+                              ? editingProject.advantageProjects
+                              : [];
+                            const exists = current.some(
+                              (a) => (typeof a === 'string' ? a : a?.text) === preset
+                            );
+                            return (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => {
+                                  if (exists) {
+                                    setEditingProject({
+                                      ...editingProject,
+                                      advantageProjects: current.filter(
+                                        (a) => (typeof a === 'string' ? a : a?.text) !== preset
+                                      )
+                                    });
+                                  } else {
+                                    setEditingProject({
+                                      ...editingProject,
+                                      advantageProjects: [...current, { id: Date.now() + Math.random(), text: preset }]
+                                    });
+                                  }
+                                }}
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                                  exists
+                                    ? 'bg-[#d61c23] text-white border-[#d61c23]'
+                                    : 'bg-white text-gray-600 border-gray-200 hover:border-[#d61c23] hover:text-[#d61c23]'
+                                }`}
+                              >
+                                {exists ? `✓ ${preset}` : `+ ${preset}`}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Current selected advantages */}
+                        {Array.isArray(editingProject.advantageProjects) && editingProject.advantageProjects.length > 0 && (
+                          <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-200">
+                            {editingProject.advantageProjects.map((adv, idx) => {
+                              const label = typeof adv === 'string' ? adv : adv?.text || '';
+                              if (!label) return null;
+                              return (
+                                <span
+                                  key={adv?.id || idx}
+                                  className="inline-flex items-center gap-1.5 bg-red-50 text-[#d61c23] border border-red-100 px-3 py-1 rounded-lg text-xs font-bold"
+                                >
+                                  <span>{label}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = editingProject.advantageProjects.filter((_, i) => i !== idx);
+                                      setEditingProject({ ...editingProject, advantageProjects: next });
+                                    }}
+                                    className="hover:text-red-800 cursor-pointer"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
 
                       <div className="sm:col-span-2">
@@ -3222,7 +3585,7 @@ export const Dashboard = () => {
                               عرض المشروع في سابقة الأعمال (Portfolio)
                             </label>
                             <span className="text-[11px] text-gray-500 block">
-                              يمكنك تفعيل هذا الخيار لعرض المشروع ووحداته في صفحة سابقة الأعمال، مع إمكانية استمراره في المشروعات الحالية أيضاً.
+                              عند تفعيل هذا الخيار يظهر المشروع في سابقة الأعمال ويختفي فورم الاستفسار تلقائياً من صفحة المشروع.
                             </span>
                           </div>
                         </div>
@@ -3237,16 +3600,28 @@ export const Dashboard = () => {
                     <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                       <button
                         type="button"
+                        disabled={savingProject}
                         onClick={() => setEditingProject(null)}
-                        className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50"
+                        className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
                       >
                         إلغاء
                       </button>
                       <button
                         type="submit"
-                        className="px-6 py-2 rounded-xl bg-[#d61c23] hover:bg-[#b7151b] text-white text-xs font-bold shadow"
+                        disabled={savingProject}
+                        className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#d61c23] hover:bg-[#b7151b] disabled:opacity-60 text-white text-xs font-bold shadow transition cursor-pointer"
                       >
-                        حفظ المشروع
+                        {savingProject ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>جاري حفظ المشروع...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Save className="w-4 h-4" />
+                            <span>حفظ المشروع</span>
+                          </>
+                        )}
                       </button>
                     </div>
                   </form>
@@ -3327,6 +3702,21 @@ export const Dashboard = () => {
                           aboutProject: '',
                           videoURL: '',
                           pdfFile: '',
+                          locationImage: '',
+                          images: [],
+                          locationProjects: [
+                            { id: 1, time: '5', nameOfStreet: 'مسجد فاطمة الشربتلي' },
+                            { id: 2, time: '3', nameOfStreet: 'المنطقة الخدمية' },
+                            { id: 3, time: '5', nameOfStreet: 'الجامعة الألمانية' }
+                          ],
+                          advantageProjects: [
+                            { id: 1, text: 'واجهات مودرن فاخرة' },
+                            { id: 2, text: 'أمن وحراسة 24 ساعة' },
+                            { id: 3, text: 'انتركم مرئي' },
+                            { id: 4, text: 'مداخل رخام فندقية مستوردة' },
+                            { id: 5, text: 'جراج خاص' },
+                            { id: 6, text: 'أسانسير ومصاعد حديثة' }
+                          ],
                           isFinish: false,
                           detailsCoverImage: ''
                         })
@@ -3422,10 +3812,19 @@ export const Dashboard = () => {
                                   onClick={() => setEditingProject({
                                     ...p,
                                     images: Array.isArray(p.images) ? p.images : [],
+                                    locationImage: p.locationImage || '',
                                     locationProjects: Array.isArray(p.locationProjects) && p.locationProjects.length > 0 ? p.locationProjects : [
-                                      { time: '5', nameOfStreet: 'مسجد فاطمة الشربتلي' },
-                                      { time: '3', nameOfStreet: 'المنطقة الخدمية' },
-                                      { time: '5', nameOfStreet: 'الجامعة الألمانية' }
+                                      { id: 1, time: '5', nameOfStreet: 'مسجد فاطمة الشربتلي' },
+                                      { id: 2, time: '3', nameOfStreet: 'المنطقة الخدمية' },
+                                      { id: 3, time: '5', nameOfStreet: 'الجامعة الألمانية' }
+                                    ],
+                                    advantageProjects: Array.isArray(p.advantageProjects) && p.advantageProjects.length > 0 ? p.advantageProjects : [
+                                      { id: 1, text: 'واجهات مودرن فاخرة' },
+                                      { id: 2, text: 'أمن وحراسة 24 ساعة' },
+                                      { id: 3, text: 'انتركم مرئي' },
+                                      { id: 4, text: 'مداخل رخام فندقية مستوردة' },
+                                      { id: 5, text: 'جراج خاص' },
+                                      { id: 6, text: 'أسانسير ومصاعد حديثة' }
                                     ]
                                   })}
                                   className="flex items-center gap-1.5 text-blue-600 hover:text-blue-700 text-xs font-bold"
@@ -3434,14 +3833,15 @@ export const Dashboard = () => {
                                   <span>تعديل</span>
                                 </button>
 
-                                <Link
-                                  to={`/projectcategory/1/project/${p.id}`}
+                                <a
+                                  href={`/projectcategory/${p.areaId || 1}/project/${p.id}`}
                                   target="_blank"
-                                  className="text-gray-400 hover:text-gray-700 text-xs flex items-center gap-1"
+                                  rel="noreferrer"
+                                  className="text-gray-500 hover:text-[#d61c23] text-xs font-bold flex items-center gap-1 transition"
                                 >
                                   <ExternalLink className="w-3.5 h-3.5" />
                                   <span>صفحة المشروع</span>
-                                </Link>
+                                </a>
 
                                 <button
                                   onClick={() => handleDeleteProject(p.id)}

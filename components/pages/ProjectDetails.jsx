@@ -149,12 +149,17 @@ export const ProjectDetails = () => {
     );
   }
 
-  // Location landmarks (PDF Page 4: 3 default, up to 5)
-  const landmarks = (project.locationProjects || []).slice(0, 5);
-  // Facade & Entrance images (PDF Page 9)
-  const galleryImages = Array.isArray(project.images) ? project.images : [];
+  // Location landmarks (up to 10)
+  const landmarks = Array.isArray(project.locationProjects) ? project.locationProjects.filter((l) => l && l.nameOfStreet) : [];
+  // Facade & Entrance images
+  const galleryImages = (Array.isArray(project.images) ? project.images : [])
+    .map((img) => (typeof img === 'string' ? img : img?.imageName || img?.url || ''))
+    .filter(Boolean);
   const videoEmbed = getYouTubeEmbedUrl(project.videoURL);
-  const pdfBrochureUrl = project.pdfFile ? getImageUrl(project.pdfFile) : null;
+  const pdfBrochureUrl =
+    project.pdfFile && project.pdfFile !== 'null' && project.pdfFile !== 'undefined'
+      ? getImageUrl(project.pdfFile)
+      : null;
 
   return (
     <div className="space-y-10 pb-20">
@@ -281,9 +286,9 @@ export const ProjectDetails = () => {
 
       {/* 3. Tab Body & Sidebar */}
       <section className="max-w-7xl mx-auto px-4">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+        <div className={`grid grid-cols-1 ${project.isFinish ? '' : 'lg:grid-cols-3'} gap-10`}>
           {/* Main Column */}
-          <div className="lg:col-span-2 space-y-8">
+          <div className={`${project.isFinish ? 'max-w-5xl mx-auto w-full' : 'lg:col-span-2'} space-y-8`}>
             {/* ============================================================== */}
             {/* SECTION 1: عن المشروع (PDF Page 9: نبذة + صور الواجهة والمداخل) */}
             {/* ============================================================== */}
@@ -454,17 +459,21 @@ export const ProjectDetails = () => {
                   <span>مميزات وخدمات المشروع الفندقية</span>
                 </h3>
 
-                {project.advantageProjects && project.advantageProjects.length > 0 ? (
+                {Array.isArray(project.advantageProjects) && project.advantageProjects.length > 0 ? (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                    {project.advantageProjects.map((adv) => (
-                      <div
-                        key={adv.id}
-                        className="p-4 rounded-xl bg-gray-50 border border-gray-100 text-center flex flex-col items-center justify-center gap-2 hover:bg-red-50/40 hover:border-[#d61c23]/30 transition"
-                      >
-                        <CheckCircle className="w-6 h-6 text-[#d61c23]" />
-                        <span className="text-xs font-bold text-gray-800">{adv.text}</span>
-                      </div>
-                    ))}
+                    {project.advantageProjects.map((adv, idx) => {
+                      const advText = typeof adv === 'string' ? adv : adv?.text || '';
+                      if (!advText) return null;
+                      return (
+                        <div
+                          key={adv?.id || idx}
+                          className="p-4 rounded-xl bg-gray-50 border border-gray-100 text-center flex flex-col items-center justify-center gap-2 hover:bg-red-50/40 hover:border-[#d61c23]/30 transition"
+                        >
+                          <CheckCircle className="w-6 h-6 text-[#d61c23]" />
+                          <span className="text-xs font-bold text-gray-800">{advText}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
@@ -656,7 +665,8 @@ export const ProjectDetails = () => {
               </div>
             </div>
 
-          {/* Sidebar (1 Col): Direct Inquiry & Contact */}
+          {/* Sidebar (1 Col): Direct Inquiry & Contact (hidden automatically when moved to Portfolio / isFinish) */}
+          {!project.isFinish && (
           <div className="space-y-6">
             <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-lg sticky top-24">
               <h3 className="text-lg font-black text-gray-900 mb-2">
@@ -779,6 +789,7 @@ export const ProjectDetails = () => {
               </div>
             </div>
           </div>
+          )}
         </div>
       </section>
 

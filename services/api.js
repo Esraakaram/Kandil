@@ -123,7 +123,10 @@ const WHYUS_IMAGES = new Set([
 ]);
 
 export function getImageUrl(imageName, entityType = '') {
-  if (!imageName || imageName === 'null' || imageName === 'undefined' || imageName === '') {
+  if (imageName && typeof imageName === 'object') {
+    imageName = imageName.imageName || imageName.url || imageName.src || '';
+  }
+  if (!imageName || typeof imageName !== 'string' || imageName === 'null' || imageName === 'undefined' || imageName === '') {
     if (entityType === 'unit') {
       return '/uploads/4dcb37c1-e2f2-4ab4-b62c-b88d90ead9d3.png';
     }
