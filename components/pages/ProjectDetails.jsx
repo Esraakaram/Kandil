@@ -57,7 +57,9 @@ function getYouTubeEmbedUrl(url) {
 }
 
 function resolveGoogleMap(rawValue, fallbackQuery = 'القاهرة الجديدة') {
-  if (!rawValue || typeof rawValue !== 'string') return { isMap: false, embedUrl: '', externalUrl: '' };
+  if (!rawValue || typeof rawValue !== 'string') {
+    return { isMap: false, embedUrl: '', externalUrl: '', needsServerResolve: false };
+  }
   let val = rawValue.trim();
   const iframeMatch = val.match(/src=["']([^"']+)["']/i);
   if (iframeMatch && iframeMatch[1]) val = iframeMatch[1];
@@ -70,54 +72,85 @@ function resolveGoogleMap(rawValue, fallbackQuery = 'القاهرة الجديد
     val.includes('maps.app.goo.gl');
 
   if (!isCoord && !isMapUrl) {
-    return { isMap: false, embedUrl: '', externalUrl: '' };
+    return { isMap: false, embedUrl: '', externalUrl: '', needsServerResolve: false };
   }
 
   if (val.includes('/maps/embed') || val.includes('output=embed')) {
-    return { isMap: true, embedUrl: val, externalUrl: val.replace('&output=embed', '') };
+    return { isMap: true, embedUrl: val, externalUrl: val.replace('&output=embed', ''), needsServerResolve: false };
   }
 
-  const atMatch = val.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-  if (atMatch) {
+  // 1. Exact pin marker (!3dLAT!4dLNG) — most accurate pin in Google Maps URLs
+  const pinMatch = val.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  if (pinMatch) {
     return {
       isMap: true,
-      embedUrl: `https://maps.google.com/maps?q=${atMatch[1]},${atMatch[2]}&hl=ar&z=15&output=embed`,
-      externalUrl: val
+      embedUrl: `https://maps.google.com/maps?q=loc:${pinMatch[1]},${pinMatch[2]}&hl=ar&z=16&output=embed`,
+      externalUrl: val,
+      needsServerResolve: false
     };
   }
 
+  // 2. Raw coordinates ("30.0123, 31.4567")
   if (isCoord) {
     const [lat, lng] = val.split(',').map((s) => s.trim());
     return {
       isMap: true,
-      embedUrl: `https://maps.google.com/maps?q=${lat},${lng}&hl=ar&z=15&output=embed`,
-      externalUrl: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+      embedUrl: `https://maps.google.com/maps?q=loc:${lat},${lng}&hl=ar&z=16&output=embed`,
+      externalUrl: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+      needsServerResolve: false
     };
   }
 
+  // 3. Query param with coordinates (?q=30.01,31.45 or ?ll=...)
+  const qCoordMatch = val.match(/[?&](?:q|query|ll)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i);
+  if (qCoordMatch) {
+    return {
+      isMap: true,
+      embedUrl: `https://maps.google.com/maps?q=loc:${qCoordMatch[1]},${qCoordMatch[2]}&hl=ar&z=16&output=embed`,
+      externalUrl: val,
+      needsServerResolve: false
+    };
+  }
+
+  // 4. Viewport center (/@LAT,LNG)
+  const atMatch = val.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (atMatch) {
+    return {
+      isMap: true,
+      embedUrl: `https://maps.google.com/maps?q=loc:${atMatch[1]},${atMatch[2]}&hl=ar&z=16&output=embed`,
+      externalUrl: val,
+      needsServerResolve: false
+    };
+  }
+
+  // 5. Text query (?q=...)
   const qMatch = val.match(/[?&](?:q|query)=([^&]+)/);
   if (qMatch) {
     return {
       isMap: true,
-      embedUrl: `https://maps.google.com/maps?q=${qMatch[1]}&hl=ar&z=15&output=embed`,
-      externalUrl: val
+      embedUrl: `https://maps.google.com/maps?q=${qMatch[1]}&hl=ar&z=16&output=embed`,
+      externalUrl: val,
+      needsServerResolve: false
     };
   }
 
-  const placeMatch = val.match(/\/maps\/place\/([^/@]+)/);
+  // 6. Place name in URL (/maps/place/Name/...)
+  const placeMatch = val.match(/\/maps\/place\/([^/@?]+)/);
   if (placeMatch) {
     return {
       isMap: true,
-      embedUrl: `https://maps.google.com/maps?q=${placeMatch[1]}&hl=ar&z=15&output=embed`,
-      externalUrl: val
+      embedUrl: `https://maps.google.com/maps?q=${placeMatch[1]}&hl=ar&z=16&output=embed`,
+      externalUrl: val,
+      needsServerResolve: false
     };
   }
 
-  // Short link (maps.app.goo.gl) — embed area map + provide direct open button to exact link
+  // 7. Short link (maps.app.goo.gl / goo.gl/maps) — needs server redirect expansion to get exact pin coordinates!
   return {
     isMap: true,
-    embedUrl: `https://maps.google.com/maps?q=${encodeURIComponent(fallbackQuery)}&hl=ar&z=14&output=embed`,
-    externalUrl: val
+    embedUrl: '',
+    externalUrl: val,
+    needsServerResolve: true
   };
 }
 
@@ -130,6 +163,8 @@ export const ProjectDetails = () => {
   const [activeTab, setActiveTab] = useState('section-about');
   const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
   const [showPdfViewer, setShowPdfViewer] = useState(false);
+  const [resolvedMapEmbed, setResolvedMapEmbed] = useState('');
+  const [resolvingMap, setResolvingMap] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const scrollToSection = (id) => {
@@ -167,6 +202,36 @@ export const ProjectDetails = () => {
         setLoading(false);
       });
   }, [targetProjectId]);
+
+  useEffect(() => {
+    if (!project?.locationImage) {
+      setResolvedMapEmbed('');
+      return;
+    }
+    const info = resolveGoogleMap(project.locationImage, project.areaName || project.title);
+    if (info.needsServerResolve && info.externalUrl) {
+      setResolvingMap(true);
+      fetch(`/api/resolve-map?url=${encodeURIComponent(info.externalUrl)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.embedUrl) {
+            setResolvedMapEmbed(data.embedUrl);
+          } else {
+            setResolvedMapEmbed(
+              `https://maps.google.com/maps?q=${encodeURIComponent(project.areaName || project.title || 'القاهرة الجديدة')}&hl=ar&z=15&output=embed`
+            );
+          }
+        })
+        .catch(() => {
+          setResolvedMapEmbed(
+            `https://maps.google.com/maps?q=${encodeURIComponent(project.areaName || project.title || 'القاهرة الجديدة')}&hl=ar&z=15&output=embed`
+          );
+        })
+        .finally(() => setResolvingMap(false));
+    } else {
+      setResolvedMapEmbed(info.embedUrl || '');
+    }
+  }, [project?.locationImage, project?.areaName, project?.title]);
 
   const handleContactSubmit = async (e) => {
     e.preventDefault();
@@ -500,17 +565,25 @@ export const ProjectDetails = () => {
                         project.locationImage,
                         project.areaName || project.title || 'القاهرة الجديدة'
                       );
+                      const finalEmbedUrl = resolvedMapEmbed || mapInfo.embedUrl;
                       if (mapInfo.isMap) {
                         return (
                           <>
-                            <iframe
-                              src={mapInfo.embedUrl}
-                              title={`خريطة موقع ${project.title}`}
-                              className="w-full h-full min-h-[340px] border-0"
-                              loading="lazy"
-                              allowFullScreen
-                              referrerPolicy="no-referrer-when-downgrade"
-                            ></iframe>
+                            {resolvingMap || !finalEmbedUrl ? (
+                              <div className="w-full h-full min-h-[340px] flex flex-col items-center justify-center gap-2 text-gray-500">
+                                <div className="animate-spin rounded-full h-7 w-7 border-3 border-[#d61c23] border-t-transparent"></div>
+                                <span className="text-xs font-bold">جاري تحديد موقع المشروع على الخريطة...</span>
+                              </div>
+                            ) : (
+                              <iframe
+                                src={finalEmbedUrl}
+                                title={`خريطة موقع ${project.title}`}
+                                className="w-full h-full min-h-[340px] border-0"
+                                loading="lazy"
+                                allowFullScreen
+                                referrerPolicy="no-referrer-when-downgrade"
+                              ></iframe>
+                            )}
                             {mapInfo.externalUrl && (
                               <a
                                 href={mapInfo.externalUrl}

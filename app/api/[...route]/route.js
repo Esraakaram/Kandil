@@ -53,6 +53,81 @@ export async function GET(req, { params }) {
       return NextResponse.redirect(new URL(cleanPath, req.url));
     }
 
+    // 0.5. Google Maps Short Link Resolver: /api/resolve-map?url=...
+    if (fullPath === 'resolve-map') {
+      const rawUrl = (searchParams.get('url') || '').trim();
+      if (!rawUrl) {
+        return NextResponse.json({ error: 'Missing url parameter' }, { status: 400 });
+      }
+      try {
+        const parsed = new URL(rawUrl);
+        const allowedHosts = ['maps.app.goo.gl', 'goo.gl', 'www.google.com', 'google.com', 'maps.google.com'];
+        if (!allowedHosts.some((h) => parsed.hostname === h || parsed.hostname.endsWith('.' + h))) {
+          return NextResponse.json({ error: 'Unsupported map host' }, { status: 400 });
+        }
+
+        const extractCoords = (str) => {
+          if (!str) return null;
+          // 1. Exact pin marker (!3dLAT!4dLNG)
+          const pinMatch = str.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+          if (pinMatch) return { lat: pinMatch[1], lng: pinMatch[2] };
+          // 2. Query / ll params (?q=LAT,LNG or ?ll=LAT,LNG or center=LAT%2CLNG)
+          const qMatch = str.match(/[?&](?:q|query|ll|center)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i);
+          if (qMatch) return { lat: qMatch[1], lng: qMatch[2] };
+          // 3. Viewport center (/@LAT,LNG)
+          const atMatch = str.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+          if (atMatch) return { lat: atMatch[1], lng: atMatch[2] };
+          return null;
+        };
+
+        // Check input URL directly first
+        let coords = extractCoords(rawUrl);
+        let finalUrl = rawUrl;
+
+        if (!coords) {
+          const resp = await fetch(rawUrl, {
+            method: 'GET',
+            redirect: 'follow',
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+            }
+          });
+          finalUrl = resp.url || rawUrl;
+          coords = extractCoords(finalUrl);
+
+          if (!coords) {
+            const html = await resp.text().catch(() => '');
+            coords = extractCoords(html);
+          }
+        }
+
+        if (coords) {
+          return NextResponse.json({
+            resolvedUrl: finalUrl,
+            lat: coords.lat,
+            lng: coords.lng,
+            embedUrl: `https://maps.google.com/maps?q=loc:${coords.lat},${coords.lng}&hl=ar&z=16&output=embed`,
+            externalUrl: rawUrl
+          });
+        }
+
+        // Fallback to place name in resolved URL
+        const placeMatch = finalUrl.match(/\/maps\/place\/([^/@?]+)/);
+        if (placeMatch) {
+          return NextResponse.json({
+            resolvedUrl: finalUrl,
+            embedUrl: `https://maps.google.com/maps?q=${placeMatch[1]}&hl=ar&z=16&output=embed`,
+            externalUrl: rawUrl
+          });
+        }
+
+        return NextResponse.json({ resolvedUrl: finalUrl, embedUrl: '', externalUrl: rawUrl });
+      } catch (mapErr) {
+        console.error('Resolve map error:', mapErr);
+        return NextResponse.json({ error: 'Could not resolve map URL' }, { status: 400 });
+      }
+    }
+
     // 1. Cities & Areas
     if (fullPath === 'cities/getcitywitharea') {
       const data = await dbService.getCitiesWithArea();

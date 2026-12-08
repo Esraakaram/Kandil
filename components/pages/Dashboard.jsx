@@ -3334,37 +3334,69 @@ export const Dashboard = () => {
                           </p>
                         </div>
 
-                        <input
-                          type="text"
-                          value={editingProject.locationImage || ''}
-                          onChange={(e) => {
-                            let val = e.target.value.trim();
-                            // If user pastes full <iframe src="..."></iframe>, extract src automatically
-                            const iframeMatch = val.match(/src=["']([^"']+)["']/i);
-                            if (iframeMatch && iframeMatch[1]) {
-                              val = iframeMatch[1];
-                            }
-                            setEditingProject({ ...editingProject, locationImage: val });
-                          }}
-                          placeholder="https://www.google.com/maps/... أو كود iframe من خرائط جوجل"
-                          className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#d61c23]"
-                          dir="ltr"
-                        />
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={editingProject.locationImage || ''}
+                            onChange={(e) => {
+                              let val = e.target.value.trim();
+                              // If user pastes full <iframe src="..."></iframe>, extract src automatically
+                              const iframeMatch = val.match(/src=["']([^"']+)["']/i);
+                              if (iframeMatch && iframeMatch[1]) {
+                                val = iframeMatch[1];
+                              }
+                              setEditingProject({ ...editingProject, locationImage: val });
+                            }}
+                            placeholder="https://maps.app.goo.gl/... أو https://www.google.com/maps/... أو الإحداثيات"
+                            className="flex-1 bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#d61c23]"
+                            dir="ltr"
+                          />
+                          {editingProject.locationImage && (editingProject.locationImage.includes('goo.gl') || editingProject.locationImage.includes('google.com/maps')) && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const res = await fetch(`/api/resolve-map?url=${encodeURIComponent(editingProject.locationImage.trim())}`);
+                                  const data = await res.json();
+                                  if (data?.lat && data?.lng) {
+                                    setEditingProject({
+                                      ...editingProject,
+                                      locationImage: `https://www.google.com/maps?q=${data.lat},${data.lng}`
+                                    });
+                                    showToast(`تم استخراج إحداثيات الدبوس بدقة: ${data.lat}, ${data.lng}`);
+                                  } else if (data?.resolvedUrl) {
+                                    setEditingProject({ ...editingProject, locationImage: data.resolvedUrl });
+                                    showToast('تم فك الرابط المختصر بنجاح');
+                                  }
+                                } catch {
+                                  showToast('تعذر فك الرابط المختصر تلقائياً');
+                                }
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 transition cursor-pointer"
+                            >
+                              تثبيت الدبوس 📍
+                            </button>
+                          )}
+                        </div>
 
                         {editingProject.locationImage && (editingProject.locationImage.includes('google.com/maps') || editingProject.locationImage.includes('maps.google') || /^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/.test(editingProject.locationImage.trim())) && (
-                          <div className="rounded-xl overflow-hidden border border-gray-200 h-48 bg-white">
+                          <div className="rounded-xl overflow-hidden border border-gray-200 h-52 bg-white">
                             <iframe
                               src={(() => {
                                 const v = editingProject.locationImage.trim();
                                 if (v.includes('/maps/embed') || v.includes('output=embed')) return v;
-                                const atMatch = v.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-                                if (atMatch) return `https://maps.google.com/maps?q=${atMatch[1]},${atMatch[2]}&hl=ar&z=15&output=embed`;
+                                const pinMatch = v.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+                                if (pinMatch) return `https://maps.google.com/maps?q=loc:${pinMatch[1]},${pinMatch[2]}&hl=ar&z=16&output=embed`;
                                 const coordMatch = v.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
-                                if (coordMatch) return `https://maps.google.com/maps?q=${coordMatch[1]},${coordMatch[2]}&hl=ar&z=15&output=embed`;
+                                if (coordMatch) return `https://maps.google.com/maps?q=loc:${coordMatch[1]},${coordMatch[2]}&hl=ar&z=16&output=embed`;
+                                const qCoordMatch = v.match(/[?&](?:q|query|ll)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i);
+                                if (qCoordMatch) return `https://maps.google.com/maps?q=loc:${qCoordMatch[1]},${qCoordMatch[2]}&hl=ar&z=16&output=embed`;
+                                const atMatch = v.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+                                if (atMatch) return `https://maps.google.com/maps?q=loc:${atMatch[1]},${atMatch[2]}&hl=ar&z=16&output=embed`;
                                 const qMatch = v.match(/[?&](?:q|query)=([^&]+)/);
-                                if (qMatch) return `https://maps.google.com/maps?q=${qMatch[1]}&hl=ar&z=15&output=embed`;
-                                const placeMatch = v.match(/\/maps\/place\/([^/@]+)/);
-                                if (placeMatch) return `https://maps.google.com/maps?q=${placeMatch[1]}&hl=ar&z=15&output=embed`;
+                                if (qMatch) return `https://maps.google.com/maps?q=${qMatch[1]}&hl=ar&z=16&output=embed`;
+                                const placeMatch = v.match(/\/maps\/place\/([^/@?]+)/);
+                                if (placeMatch) return `https://maps.google.com/maps?q=${placeMatch[1]}&hl=ar&z=16&output=embed`;
                                 return `https://maps.google.com/maps?q=${encodeURIComponent(editingProject.areaName || editingProject.name || 'New Cairo')}&hl=ar&z=14&output=embed`;
                               })()}
                               title="معاينة الخريطة"
