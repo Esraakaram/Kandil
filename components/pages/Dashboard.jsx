@@ -332,7 +332,7 @@ const MultiImageUploader = ({ label = 'معرض الصور (رفع عدة صور
         if (rawFile.size > 15 * 1024 * 1024) {
           throw new Error(`الملف ${rawFile.name} كبير جداً (الحد الأقصى 15MB)`);
         }
-        const fileToUpload = await compressImageFile(rawFile, 1400, 0.78);
+        const fileToUpload = await compressImageClient(rawFile, 1400, 1400, 0.78);
         const res = await api.uploadImage(fileToUpload);
         if (res && res.url) {
           uploadedUrls.push(res.url);
@@ -3324,14 +3324,56 @@ export const Dashboard = () => {
                         />
                       </div>
 
-                      <div className="sm:col-span-2">
-                        <ImageUploader
-                          label="صورة خريطة موقع المشروع (Map Image)"
+                      <div className="sm:col-span-2 bg-gray-50/80 p-4 rounded-2xl border border-gray-200 space-y-3">
+                        <div>
+                          <label className="block text-xs font-black text-gray-800 mb-1">
+                            رابط خريطة جوجل للمشروع (Google Maps Link / Embed)
+                          </label>
+                          <p className="text-[11px] text-gray-500">
+                            الصق رابط الموقع من خرائط جوجل أو كود التضمين (Embed iframe) أو الإحداثيات (مثال: 30.0123, 31.4567) وستظهر الخريطة التفاعلية مباشرة في صفحة المشروع.
+                          </p>
+                        </div>
+
+                        <input
+                          type="text"
                           value={editingProject.locationImage || ''}
-                          onChange={(url) =>
-                            setEditingProject({ ...editingProject, locationImage: url })
-                          }
+                          onChange={(e) => {
+                            let val = e.target.value.trim();
+                            // If user pastes full <iframe src="..."></iframe>, extract src automatically
+                            const iframeMatch = val.match(/src=["']([^"']+)["']/i);
+                            if (iframeMatch && iframeMatch[1]) {
+                              val = iframeMatch[1];
+                            }
+                            setEditingProject({ ...editingProject, locationImage: val });
+                          }}
+                          placeholder="https://www.google.com/maps/... أو كود iframe من خرائط جوجل"
+                          className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#d61c23]"
+                          dir="ltr"
                         />
+
+                        {editingProject.locationImage && (editingProject.locationImage.includes('google.com/maps') || editingProject.locationImage.includes('maps.google') || /^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/.test(editingProject.locationImage.trim())) && (
+                          <div className="rounded-xl overflow-hidden border border-gray-200 h-48 bg-white">
+                            <iframe
+                              src={(() => {
+                                const v = editingProject.locationImage.trim();
+                                if (v.includes('/maps/embed') || v.includes('output=embed')) return v;
+                                const atMatch = v.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+                                if (atMatch) return `https://maps.google.com/maps?q=${atMatch[1]},${atMatch[2]}&hl=ar&z=15&output=embed`;
+                                const coordMatch = v.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/);
+                                if (coordMatch) return `https://maps.google.com/maps?q=${coordMatch[1]},${coordMatch[2]}&hl=ar&z=15&output=embed`;
+                                const qMatch = v.match(/[?&](?:q|query)=([^&]+)/);
+                                if (qMatch) return `https://maps.google.com/maps?q=${qMatch[1]}&hl=ar&z=15&output=embed`;
+                                const placeMatch = v.match(/\/maps\/place\/([^/@]+)/);
+                                if (placeMatch) return `https://maps.google.com/maps?q=${placeMatch[1]}&hl=ar&z=15&output=embed`;
+                                return `https://maps.google.com/maps?q=${encodeURIComponent(editingProject.areaName || editingProject.name || 'New Cairo')}&hl=ar&z=14&output=embed`;
+                              })()}
+                              title="معاينة الخريطة"
+                              className="w-full h-full border-0"
+                              loading="lazy"
+                              referrerPolicy="no-referrer-when-downgrade"
+                            ></iframe>
+                          </div>
+                        )}
                       </div>
 
                       <div className="sm:col-span-2">

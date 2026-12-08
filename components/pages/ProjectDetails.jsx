@@ -56,6 +56,71 @@ function getYouTubeEmbedUrl(url) {
   return trimmed;
 }
 
+function resolveGoogleMap(rawValue, fallbackQuery = 'القاهرة الجديدة') {
+  if (!rawValue || typeof rawValue !== 'string') return { isMap: false, embedUrl: '', externalUrl: '' };
+  let val = rawValue.trim();
+  const iframeMatch = val.match(/src=["']([^"']+)["']/i);
+  if (iframeMatch && iframeMatch[1]) val = iframeMatch[1];
+
+  const isCoord = /^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/.test(val);
+  const isMapUrl =
+    val.includes('google.com/maps') ||
+    val.includes('maps.google') ||
+    val.includes('goo.gl/maps') ||
+    val.includes('maps.app.goo.gl');
+
+  if (!isCoord && !isMapUrl) {
+    return { isMap: false, embedUrl: '', externalUrl: '' };
+  }
+
+  if (val.includes('/maps/embed') || val.includes('output=embed')) {
+    return { isMap: true, embedUrl: val, externalUrl: val.replace('&output=embed', '') };
+  }
+
+  const atMatch = val.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (atMatch) {
+    return {
+      isMap: true,
+      embedUrl: `https://maps.google.com/maps?q=${atMatch[1]},${atMatch[2]}&hl=ar&z=15&output=embed`,
+      externalUrl: val
+    };
+  }
+
+  if (isCoord) {
+    const [lat, lng] = val.split(',').map((s) => s.trim());
+    return {
+      isMap: true,
+      embedUrl: `https://maps.google.com/maps?q=${lat},${lng}&hl=ar&z=15&output=embed`,
+      externalUrl: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+    };
+  }
+
+  const qMatch = val.match(/[?&](?:q|query)=([^&]+)/);
+  if (qMatch) {
+    return {
+      isMap: true,
+      embedUrl: `https://maps.google.com/maps?q=${qMatch[1]}&hl=ar&z=15&output=embed`,
+      externalUrl: val
+    };
+  }
+
+  const placeMatch = val.match(/\/maps\/place\/([^/@]+)/);
+  if (placeMatch) {
+    return {
+      isMap: true,
+      embedUrl: `https://maps.google.com/maps?q=${placeMatch[1]}&hl=ar&z=15&output=embed`,
+      externalUrl: val
+    };
+  }
+
+  // Short link (maps.app.goo.gl) — embed area map + provide direct open button to exact link
+  return {
+    isMap: true,
+    embedUrl: `https://maps.google.com/maps?q=${encodeURIComponent(fallbackQuery)}&hl=ar&z=14&output=embed`,
+    externalUrl: val
+  };
+}
+
 export const ProjectDetails = () => {
   const params = useParams();
   const targetProjectId = params.DetailProject || params.projectId;
@@ -428,24 +493,60 @@ export const ProjectDetails = () => {
                     )}
                   </div>
 
-                  {/* Left side: Map image (FIT alongside landmarks) */}
+                  {/* Left side: Interactive Google Map (or legacy map image fallback) */}
                   <div className="rounded-2xl overflow-hidden border border-gray-200 bg-gray-100 h-full min-h-[340px] max-h-[460px] relative shadow-inner group">
-                    {project.locationImage ? (
-                      <img
-                        src={getImageUrl(project.locationImage)}
-                        alt="خريطة موقع المشروع"
-                        className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-500 cursor-pointer"
-                        onClick={() => setSelectedGalleryImage(getImageUrl(project.locationImage))}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-gray-400">
-                        <MapPin className="w-12 h-12 text-[#d61c23] mb-2" />
-                        <span className="text-xs font-bold">موقع المشروع في أرقى مناطق {project.areaName || 'القاهرة الجديدة'}</span>
-                      </div>
-                    )}
-                    <div className="absolute bottom-3 left-3 bg-black/60 backdrop-blur text-white px-3 py-1 rounded-lg text-[11px] font-bold pointer-events-none">
-                      خريطة الموقع
-                    </div>
+                    {(() => {
+                      const mapInfo = resolveGoogleMap(
+                        project.locationImage,
+                        project.areaName || project.title || 'القاهرة الجديدة'
+                      );
+                      if (mapInfo.isMap) {
+                        return (
+                          <>
+                            <iframe
+                              src={mapInfo.embedUrl}
+                              title={`خريطة موقع ${project.title}`}
+                              className="w-full h-full min-h-[340px] border-0"
+                              loading="lazy"
+                              allowFullScreen
+                              referrerPolicy="no-referrer-when-downgrade"
+                            ></iframe>
+                            {mapInfo.externalUrl && (
+                              <a
+                                href={mapInfo.externalUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="absolute bottom-3 left-3 bg-[#d61c23] hover:bg-[#b7151b] text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-lg flex items-center gap-1.5 transition"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>فتح على خرائط جوجل</span>
+                              </a>
+                            )}
+                          </>
+                        );
+                      }
+                      if (project.locationImage) {
+                        return (
+                          <>
+                            <img
+                              src={getImageUrl(project.locationImage)}
+                              alt="خريطة موقع المشروع"
+                              className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-500 cursor-pointer"
+                              onClick={() => setSelectedGalleryImage(getImageUrl(project.locationImage))}
+                            />
+                            <div className="absolute bottom-3 left-3 bg-black/60 backdrop-blur text-white px-3 py-1 rounded-lg text-[11px] font-bold pointer-events-none">
+                              خريطة الموقع
+                            </div>
+                          </>
+                        );
+                      }
+                      return (
+                        <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-gray-400">
+                          <MapPin className="w-12 h-12 text-[#d61c23] mb-2" />
+                          <span className="text-xs font-bold">موقع المشروع في أرقى مناطق {project.areaName || 'القاهرة الجديدة'}</span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
