@@ -408,7 +408,7 @@ export const Portfolio = () => {
                       {/* Project Action buttons */}
                       <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-end">
                         <Link
-                          to={`/projectcategory/0/project/${project.id}/detail`}
+                          to={`/projectcategory/${project.areaId || 1}/project/${project.id}`}
                           className="px-4 py-2.5 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-800 text-xs font-bold border border-gray-200 transition flex items-center gap-1.5"
                         >
                           <span>تفاصيل المشروع</span>
