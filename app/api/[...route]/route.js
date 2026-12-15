@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import fs from 'fs';
+import path from 'path';
 import { dbService } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -20,15 +22,19 @@ export async function GET(req, { params }) {
       let pdfSource = '';
       if (entityType === 'unit') {
         const unit = await dbService.getUnitById(entityId);
-        pdfSource = unit?.pdfFile || unit?.project?.pdfFile || '';
+        pdfSource = unit?.project?.pdfFile || unit?.pdfFile || '';
       } else if (entityType === 'project') {
         const project = await dbService.getProjectById(entityId);
         pdfSource = project?.pdfFile || '';
       }
 
-      if (!pdfSource) {
+      if (!pdfSource || pdfSource === 'pdf:attached') {
         return NextResponse.json({ message: 'PDF brochure not found' }, { status: 404 });
       }
+
+      const disposition = isDownload
+        ? `attachment; filename="kandil-${entityType}-${entityId}.pdf"`
+        : `inline; filename="kandil-${entityType}-${entityId}.pdf"`;
 
       if (pdfSource.startsWith('data:')) {
         const base64Part = pdfSource.includes(',') ? pdfSource.split(',')[1] : pdfSource;
@@ -37,10 +43,8 @@ export async function GET(req, { params }) {
           status: 200,
           headers: {
             'Content-Type': 'application/pdf',
-            'Content-Disposition': isDownload
-              ? `attachment; filename="kandil-${entityType}-${entityId}.pdf"`
-              : `inline; filename="kandil-${entityType}-${entityId}.pdf"`,
-            'Cache-Control': 'public, max-age=3600'
+            'Content-Disposition': disposition,
+            'Cache-Control': 'no-store'
           }
         });
       }
@@ -49,8 +53,21 @@ export async function GET(req, { params }) {
         return NextResponse.redirect(pdfSource);
       }
 
-      const cleanPath = pdfSource.startsWith('/') ? pdfSource : `/uploads/${pdfSource.split('/').pop()}`;
-      return NextResponse.redirect(new URL(cleanPath, req.url));
+      const cleanFileName = pdfSource.split('/').pop().split('?')[0];
+      const localPath = path.join(process.cwd(), 'public', 'uploads', cleanFileName);
+      if (fs.existsSync(localPath)) {
+        const fileBuffer = await fs.promises.readFile(localPath);
+        return new NextResponse(fileBuffer, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': disposition,
+            'Cache-Control': 'no-store'
+          }
+        });
+      }
+
+      return NextResponse.json({ message: 'PDF brochure file not found on server' }, { status: 404 });
     }
 
     // 0.5. Google Maps Short Link Resolver: /api/resolve-map?url=...

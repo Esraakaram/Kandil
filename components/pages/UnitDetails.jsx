@@ -435,63 +435,69 @@ export const UnitDetails = () => {
               </div>
             )}
 
-            {/* PDF Brochure Section */}
-            {(unit.pdfFile || unit.project?.pdfFile) && (
-              <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3">
-                  <h3 className="text-xl font-black text-gray-900 flex items-center gap-2">
-                    <FileText className="w-5 h-5 text-[#d61c23]" />
-                    <span>كتالوج وبروشور الوحدة (PDF)</span>
-                  </h3>
-                </div>
+            {/* PDF Brochure Section (inherited automatically from parent Project) */}
+            {(unit.project?.pdfFile || unit.pdfFile) && (() => {
+              const pdfBasePath =
+                unit.project?.pdfFile && unit.projectId
+                  ? `/api/pdf/project/${unit.projectId}`
+                  : `/api/pdf/unit/${unit.id}`;
+              return (
+                <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3">
+                    <h3 className="text-xl font-black text-gray-900 flex items-center gap-2">
+                      <FileText className="w-5 h-5 text-[#d61c23]" />
+                      <span>بروشور ومخططات المشروع (PDF)</span>
+                    </h3>
+                  </div>
 
-                <div className="p-5 rounded-2xl bg-gradient-to-r from-red-50 to-orange-50/40 border border-red-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-[#d61c23] text-white flex items-center justify-center shrink-0 shadow-md">
-                      <FileText className="w-6 h-6" />
+                  <div className="p-5 rounded-2xl bg-gradient-to-r from-red-50 to-orange-50/40 border border-red-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-[#d61c23] text-white flex items-center justify-center shrink-0 shadow-md">
+                        <FileText className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-sm text-gray-900">
+                          بروشور {unit.project?.name || unit.title}
+                        </h4>
+                        <p className="text-xs text-gray-500">
+                          كافة المخططات الهندسية والمواصفات الكاملة
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="font-bold text-sm text-gray-900">
-                        بروشور {unit.title}
-                      </h4>
-                      <p className="text-xs text-gray-500">
-                        كافة المخططات الهندسية والمواصفات الكاملة
-                      </p>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowPdfViewer(!showPdfViewer)}
+                        className="px-4 py-2.5 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4 text-gray-600" />
+                        <span>{showPdfViewer ? 'إخفاء المعاينة' : 'معاينة سريعة'}</span>
+                      </button>
+
+                      <a
+                        href={`${pdfBasePath}?download=1`}
+                        download={`kandil-brochure-${unit.projectId || unit.id}.pdf`}
+                        className="px-5 py-2.5 rounded-xl bg-[#d61c23] hover:bg-[#b7151b] text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md hover:scale-103"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>تحميل البروشور</span>
+                      </a>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowPdfViewer(!showPdfViewer)}
-                      className="px-4 py-2.5 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
-                    >
-                      <Eye className="w-4 h-4 text-gray-600" />
-                      <span>{showPdfViewer ? 'إخفاء المعاينة' : 'معاينة سريعة'}</span>
-                    </button>
-
-                    <a
-                      href={`/api/pdf/unit/${unit.id}?download=1`}
-                      download={`kandil-unit-${unit.id}.pdf`}
-                      className="px-5 py-2.5 rounded-xl bg-[#d61c23] hover:bg-[#b7151b] text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md hover:scale-103"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>تحميل البروشور</span>
-                    </a>
-                  </div>
+                  {showPdfViewer && (
+                    <div className="mt-4 border border-gray-200 rounded-2xl overflow-hidden h-[580px] bg-slate-100">
+                      <iframe
+                        src={`${pdfBasePath}#toolbar=1`}
+                        className="w-full h-full border-0"
+                        title="معاينة البروشور"
+                      ></iframe>
+                    </div>
+                  )}
                 </div>
-
-                {showPdfViewer && (
-                  <div className="mt-4 border border-gray-200 rounded-2xl overflow-hidden h-[580px] bg-slate-100">
-                    <iframe
-                      src={`/api/pdf/unit/${unit.id}#toolbar=1`}
-                      className="w-full h-full border-0"
-                      title="معاينة البروشور"
-                    ></iframe>
-                  </div>
-                )}
-              </div>
-            )}
+              );
+            })()}
 
             {/* Video Walkthrough */}
             {videoEmbed && (

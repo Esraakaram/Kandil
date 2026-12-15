@@ -446,8 +446,8 @@ const PdfUploader = ({ label = 'ملف البروشور / PDF الخاص بال�
     const rawFile = e.target.files?.[0];
     if (!rawFile) return;
 
-    if (rawFile.size > 30 * 1024 * 1024) {
-      setError('حجم الملف كبير جداً (الحد الأقصى 30 ميجابايت)');
+    if (rawFile.size > 3.2 * 1024 * 1024) {
+      setError('حجم ملف PDF كبير جداً (الحد الأقصى 3.2 ميجابايت لضمان الحفظ على السيرفر — يرجى ضغط الملف قبل الرفع)');
       return;
     }
 
@@ -4132,12 +4132,11 @@ export const Dashboard = () => {
                         />
                       </div>
 
-                      <div className="sm:col-span-2">
-                        <PdfUploader
-                          label="ملف بروشور الوحدة / الكتالوج PDF (رفع ملف)"
-                          value={editingUnit.pdfFile || ''}
-                          onChange={(url) => setEditingUnit({ ...editingUnit, pdfFile: url })}
-                        />
+                      <div className="sm:col-span-2 p-3.5 rounded-xl bg-blue-50/70 border border-blue-100 flex items-center gap-3 text-xs text-blue-900">
+                        <FileText className="w-5 h-5 text-blue-600 shrink-0" />
+                        <span>
+                          <strong>بروشور PDF للوحدة:</strong> يتم سحب البروشور تلقائياً من بروشور <strong>المشروع التابع له</strong> — يكفي رفع ملف الـ PDF مرة واحدة داخل تعديل المشروع ليظهر تلقائياً في كل وحداته.
+                        </span>
                       </div>
 
                       <div>

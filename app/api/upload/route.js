@@ -41,9 +41,14 @@ export async function POST(req) {
       }
     }
 
+    const mimeType =
+      ext.toLowerCase() === '.pdf'
+        ? 'application/pdf'
+        : file.type || 'image/jpeg';
+
     const fileUrl = savedToDisk
       ? `/uploads/${fileName}`
-      : `data:${file.type || 'image/jpeg'};base64,${buffer.toString('base64')}`;
+      : `data:${mimeType};base64,${buffer.toString('base64')}`;
 
     return NextResponse.json({
       success: true,
