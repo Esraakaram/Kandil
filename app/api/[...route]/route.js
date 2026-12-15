@@ -6,6 +6,13 @@ import { dbService } from '@/lib/db';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+const jsonCached = (data, sMaxAge = 30) =>
+  NextResponse.json(data, {
+    headers: {
+      'Cache-Control': `public, s-maxage=${sMaxAge}, stale-while-revalidate=${sMaxAge * 4}`
+    }
+  });
+
 export async function GET(req, { params }) {
   try {
     const resolvedParams = await params;
@@ -148,17 +155,17 @@ export async function GET(req, { params }) {
     // 1. Cities & Areas
     if (fullPath === 'cities/getcitywitharea') {
       const data = await dbService.getCitiesWithArea();
-      return NextResponse.json(data);
+      return jsonCached(data, 60);
     }
     if (fullPath === 'areas/allareas' || fullPath === 'areas/allavailableareas') {
       const data = await dbService.getAllAreas();
-      return NextResponse.json(data);
+      return jsonCached(data, 60);
     }
 
     // 2. Projects
     if (fullPath === 'projects/getprojectswitharea') {
       const data = await dbService.getProjectsWithArea();
-      return NextResponse.json(data);
+      return jsonCached(data, 30);
     }
     if (fullPath === 'admin/projects') {
       const data = await dbService.getAllFlatProjects();
@@ -166,18 +173,22 @@ export async function GET(req, { params }) {
     }
     if (fullPath === 'projects/portfolio' || fullPath === 'units/paid') {
       const data = await dbService.getPortfolioProjects();
-      return NextResponse.json(data);
+      return jsonCached(data, 30);
     }
     if (pathParts.length === 2 && pathParts[0].toLowerCase() === 'projects') {
       const project = await dbService.getProjectById(pathParts[1]);
       if (!project) return NextResponse.json({ message: 'Project not found' }, { status: 404 });
-      return NextResponse.json(project);
+      return jsonCached(project, 20);
     }
 
     // 3. Units
     if (fullPath === 'units/count') {
       const count = await dbService.getUnitsCount();
-      return NextResponse.json({ count });
+      return jsonCached({ count }, 30);
+    }
+    if (pathParts.length === 3 && pathParts[0].toLowerCase() === 'units' && pathParts[1].toLowerCase() === 'byproject') {
+      const data = await dbService.getUnitsByProject(pathParts[2]);
+      return jsonCached(data, 20);
     }
     if (fullPath === 'units/getallunits') {
       if (searchParams.has('page')) {
@@ -192,40 +203,40 @@ export async function GET(req, { params }) {
           search: searchParams.get('search'),
           sort: searchParams.get('sort')
         });
-        return NextResponse.json(paginated);
+        return jsonCached(paginated, 15);
       }
       const data = await dbService.getAllUnits();
       return NextResponse.json(data);
     }
     if (fullPath === 'units/getunits') {
       const data = await dbService.getFeaturedUnits();
-      return NextResponse.json(data);
+      return jsonCached(data, 30);
     }
     if (pathParts.length === 3 && pathParts[0].toLowerCase() === 'units' && pathParts[1].toLowerCase() === 'getdetailunits') {
       const unit = await dbService.getUnitById(pathParts[2]);
       if (!unit) return NextResponse.json({ message: 'Unit not found' }, { status: 404 });
-      return NextResponse.json(unit);
+      return jsonCached(unit, 20);
     }
     if (pathParts.length === 2 && pathParts[0].toLowerCase() === 'units') {
       const unit = await dbService.getUnitById(pathParts[1]);
       if (!unit) return NextResponse.json({ message: 'Unit not found' }, { status: 404 });
-      return NextResponse.json(unit);
+      return jsonCached(unit, 20);
     }
 
     // 4. Sliders & Covers
     if (fullPath === 'sliders') {
       const data = await dbService.getSliders();
-      return NextResponse.json(data);
+      return jsonCached(data, 60);
     }
     if (fullPath === 'coverimage' || fullPath === 'coverimages') {
       const data = await dbService.getCoverImages();
-      return NextResponse.json(data);
+      return jsonCached(data, 60);
     }
 
     // 5. Social Links
     if (fullPath === 'sociallinks' || fullPath === 'sociallink') {
       const data = await dbService.getSocialLinks();
-      return NextResponse.json(data);
+      return jsonCached(data, 60);
     }
 
     // 6. Why Us

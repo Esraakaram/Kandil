@@ -189,12 +189,11 @@ export const ProjectDetails = () => {
 
     Promise.all([
       api.getProjectById(targetProjectId),
-      api.getAllUnits()
+      api.getUnitsByProject(targetProjectId)
     ])
       .then(([projRes, unitsRes]) => {
         setProject(projRes);
-        const units = (unitsRes || []).filter((u) => u.projectId === Number(targetProjectId));
-        setProjectUnits(units);
+        setProjectUnits(Array.isArray(unitsRes) ? unitsRes : []);
         setLoading(false);
       })
       .catch((err) => {

@@ -45,7 +45,7 @@ import {
   Menu,
   Users
 } from 'lucide-react';
-import { api, getImageUrl } from '@/services/api';
+import { api, getImageUrl, invalidateApiCache } from '@/services/api';
 
 // ---------------------------------------------------------------------------
 // Reusable Component: Pagination
@@ -1007,6 +1007,7 @@ export const Dashboard = () => {
   const [mediaCatFilter, setMediaCatFilter] = useState('ALL');
 
   const showToast = (msg) => {
+    invalidateApiCache();
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
@@ -1045,76 +1046,150 @@ export const Dashboard = () => {
     return () => clearInterval(sessionTimer);
   }, []);
 
+  const loadedTabsRef = useRef(new Set());
+  const [loadingProjectDetails, setLoadingProjectDetails] = useState(false);
+
+  // 1. Fast Core Load: only fetches lightweight overview/projects/units/areas/contacts (now ~80KB total!)
   const loadAllData = async () => {
     setLoading(true);
+    loadedTabsRef.current = new Set(['overview', 'projects', 'units', 'contacts', 'citiesAreas']);
     try {
-      const [uRes, pRes, cRes, mRes, sRes, cntRes, socRes, arRes, citRes, lpRes, covRes, whyRes, finRes, mcatRes] = await Promise.all([
+      const [uRes, pRes, cntRes, arRes, citRes] = await Promise.all([
         fetch('/api/Units/GetAllUnits').then((r) => r.json()).catch(() => []),
         fetch('/api/admin/projects').then((r) => r.json()).catch(() => []),
-        fetch('/api/comprojects').then((r) => r.json()).catch(() => []),
-        fetch('/api/Media').then((r) => r.json()).catch(() => []),
-        fetch('/api/Sliders').then((r) => r.json()).catch(() => []),
         fetch('/api/Contact').then((r) => r.json()).catch(() => []),
-        fetch('/api/sociallinks').then((r) => r.json()).catch(() => ({ socialLinks: [] })),
         fetch('/api/Areas/AllAreas').then((r) => r.json()).catch(() => []),
-        fetch('/api/Cities/GetCityWithArea').then((r) => r.json()).catch(() => []),
-        fetch('/api/LandingPage').then((r) => r.json()).catch(() => null),
-        fetch('/api/CoverImage').then((r) => r.json()).catch(() => []),
-        fetch('/api/WhyUs').then((r) => r.json()).catch(() => []),
-        fetch('/api/FinishCategory').then((r) => r.json()).catch(() => []),
-        fetch('/api/MediaCategory').then((r) => r.json()).catch(() => [])
+        fetch('/api/Cities/GetCityWithArea').then((r) => r.json()).catch(() => [])
       ]);
 
       setUnits(Array.isArray(uRes) ? uRes : []);
       setProjects(Array.isArray(pRes) ? pRes : []);
-      setCommercials(Array.isArray(cRes) ? cRes : []);
-      setArticles(Array.isArray(mRes) ? mRes : []);
-      setSliders(Array.isArray(sRes) ? sRes : []);
       setContacts(Array.isArray(cntRes) ? cntRes : []);
       setAreas(Array.isArray(arRes) ? arRes : []);
       setCities(Array.isArray(citRes) ? citRes.map(c => c.city || c) : []);
-      setCoverImages(Array.isArray(covRes) ? covRes : []);
-      setWhyUsList(Array.isArray(whyRes) ? whyRes : []);
-      setFinishCategories(Array.isArray(finRes) ? finRes : []);
-      setMediaCategories(Array.isArray(mcatRes) ? mcatRes : []);
-
-      if (lpRes) {
-        setLandingPageData({
-          videoUrl: lpRes.videoUrl || 'https://www.youtube.com/embed/5oXlbsDoiPE',
-          projectsCount: lpRes.projectsCount ?? 68,
-          totalUnits: lpRes.totalUnits ?? 628,
-          underConstructionCount: lpRes.underConstructionCount ?? 90,
-          deliveredUnitsCount: lpRes.deliveredUnitsCount ?? 528
-        });
-      }
-
-      if (socRes && socRes.socialLinks && Array.isArray(socRes.socialLinks)) {
-        const phoneItem = socRes.socialLinks.find((l) => l.type === 6);
-        const addressItem = socRes.socialLinks.find((l) => l.type === 7);
-        const emailItem = socRes.socialLinks.find((l) => l.type === 8);
-        const fbItem = socRes.socialLinks.find((l) => l.type === 0);
-        const liItem = socRes.socialLinks.find((l) => l.type === 2);
-        const igItem = socRes.socialLinks.find((l) => l.type === 3);
-        const waItem = socRes.socialLinks.find((l) => l.type === 4);
-        const ytItem = socRes.socialLinks.find((l) => l.type === 5);
-
-        setCompanySettings((prev) => ({
-          ...prev,
-          hotline: phoneItem?.url || '19473',
-          phone: phoneItem?.url || '19473',
-          whatsapp: waItem?.url || '01000019473',
-          address: addressItem?.url || prev.address,
-          email: emailItem?.url || prev.email,
-          facebook: fbItem?.url || prev.facebook,
-          instagram: igItem?.url || prev.instagram,
-          linkedin: liItem?.url || prev.linkedin,
-          youtube: ytItem?.url || prev.youtube
-        }));
-      }
     } catch (err) {
-      console.error('Error fetching dashboard data:', err);
+      console.error('Error fetching dashboard core data:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // 2. Lazy-load each secondary tab's data ONLY when that tab is opened
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (loadedTabsRef.current.has(activeTab)) return;
+    loadedTabsRef.current.add(activeTab);
+
+    if (activeTab === 'commercial') {
+      fetch('/api/comprojects').then((r) => r.json()).then((d) => setCommercials(Array.isArray(d) ? d : [])).catch(() => {});
+    } else if (activeTab === 'media') {
+      Promise.all([
+        fetch('/api/Media').then((r) => r.json()).catch(() => []),
+        fetch('/api/MediaCategory').then((r) => r.json()).catch(() => [])
+      ]).then(([mRes, mcatRes]) => {
+        setArticles(Array.isArray(mRes) ? mRes : []);
+        setMediaCategories(Array.isArray(mcatRes) ? mcatRes : []);
+      });
+    } else if (activeTab === 'sliders') {
+      fetch('/api/Sliders').then((r) => r.json()).then((d) => setSliders(Array.isArray(d) ? d : [])).catch(() => {});
+    } else if (activeTab === 'coverImages') {
+      fetch('/api/CoverImage').then((r) => r.json()).then((d) => setCoverImages(Array.isArray(d) ? d : [])).catch(() => {});
+    } else if (activeTab === 'whyUs') {
+      fetch('/api/WhyUs').then((r) => r.json()).then((d) => setWhyUsList(Array.isArray(d) ? d : [])).catch(() => {});
+    } else if (activeTab === 'finishing') {
+      fetch('/api/FinishCategory').then((r) => r.json()).then((d) => setFinishCategories(Array.isArray(d) ? d : [])).catch(() => {});
+    } else if (activeTab === 'landingPage') {
+      fetch('/api/LandingPage').then((r) => r.json()).then((lpRes) => {
+        if (lpRes) {
+          setLandingPageData({
+            videoUrl: lpRes.videoUrl || 'https://www.youtube.com/embed/5oXlbsDoiPE',
+            projectsCount: lpRes.projectsCount ?? 68,
+            totalUnits: lpRes.totalUnits ?? 628,
+            underConstructionCount: lpRes.underConstructionCount ?? 90,
+            deliveredUnitsCount: lpRes.deliveredUnitsCount ?? 528
+          });
+        }
+      }).catch(() => {});
+    } else if (activeTab === 'settings') {
+      fetch('/api/sociallinks').then((r) => r.json()).then((socRes) => {
+        if (socRes && socRes.socialLinks && Array.isArray(socRes.socialLinks)) {
+          const phoneItem = socRes.socialLinks.find((l) => l.type === 6);
+          const addressItem = socRes.socialLinks.find((l) => l.type === 7);
+          const emailItem = socRes.socialLinks.find((l) => l.type === 8);
+          const fbItem = socRes.socialLinks.find((l) => l.type === 0);
+          const liItem = socRes.socialLinks.find((l) => l.type === 2);
+          const igItem = socRes.socialLinks.find((l) => l.type === 3);
+          const waItem = socRes.socialLinks.find((l) => l.type === 4);
+          const ytItem = socRes.socialLinks.find((l) => l.type === 5);
+
+          setCompanySettings((prev) => ({
+            ...prev,
+            hotline: phoneItem?.url || '19473',
+            phone: phoneItem?.url || '19473',
+            whatsapp: waItem?.url || '01000019473',
+            address: addressItem?.url || prev.address,
+            email: emailItem?.url || prev.email,
+            facebook: fbItem?.url || prev.facebook,
+            instagram: igItem?.url || prev.instagram,
+            linkedin: liItem?.url || prev.linkedin,
+            youtube: ytItem?.url || prev.youtube
+          }));
+        }
+      }).catch(() => {});
+    }
+  }, [activeTab, isAuthenticated]);
+
+  // Fetch full project details (images gallery, pdfFile, cover, landmarks, advantages) on demand when clicking Edit
+  const handleOpenEditProject = async (p) => {
+    setEditingProject({
+      ...p,
+      images: Array.isArray(p.images) ? p.images : [],
+      locationImage: p.locationImage || '',
+      locationProjects: Array.isArray(p.locationProjects) ? p.locationProjects : [],
+      advantageProjects: Array.isArray(p.advantageProjects) ? p.advantageProjects : []
+    });
+    setLoadingProjectDetails(true);
+    try {
+      const full = await api.getProjectById(p.id);
+      if (full) {
+        setEditingProject((prev) =>
+          prev && prev.id === p.id
+            ? {
+                ...prev,
+                ...full,
+                name: full.title || prev.name,
+                imageName: full.mainImage || prev.imageName,
+                images: Array.isArray(full.images) ? full.images : [],
+                locationImage: full.locationImage || '',
+                detailsCoverImage: full.detailsCoverImage || '',
+                pdfFile: full.pdfFile || '',
+                locationProjects:
+                  Array.isArray(full.locationProjects) && full.locationProjects.length > 0
+                    ? full.locationProjects
+                    : [
+                        { id: 1, time: '5', nameOfStreet: 'مسجد فاطمة الشربتلي' },
+                        { id: 2, time: '3', nameOfStreet: 'المنطقة الخدمية' },
+                        { id: 3, time: '5', nameOfStreet: 'الجامعة الألمانية' }
+                      ],
+                advantageProjects:
+                  Array.isArray(full.advantageProjects) && full.advantageProjects.length > 0
+                    ? full.advantageProjects
+                    : [
+                        { id: 1, text: 'واجهات مودرن فاخرة' },
+                        { id: 2, text: 'أمن وحراسة 24 ساعة' },
+                        { id: 3, text: 'انتركم مرئي' },
+                        { id: 4, text: 'مداخل رخام فندقية مستوردة' },
+                        { id: 5, text: 'جراج خاص' },
+                        { id: 6, text: 'أسانسير ومصاعد حديثة' }
+                      ]
+              }
+            : prev
+        );
+      }
+    } catch (err) {
+      console.error('Error loading full project details:', err);
+    } finally {
+      setLoadingProjectDetails(false);
     }
   };
 
@@ -3207,6 +3282,13 @@ export const Dashboard = () => {
                     </h3>
                   </div>
 
+                  {loadingProjectDetails && (
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-4 py-2.5 rounded-xl">
+                      <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
+                      <span>جاري تحميل المعرض والبروشور وتفاصيل المشروع...</span>
+                    </div>
+                  )}
+
                   <form onSubmit={handleSaveProject} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="sm:col-span-2">
@@ -3883,25 +3965,8 @@ export const Dashboard = () => {
 
                               <div className="flex items-center justify-between pt-2">
                                 <button
-                                  onClick={() => setEditingProject({
-                                    ...p,
-                                    images: Array.isArray(p.images) ? p.images : [],
-                                    locationImage: p.locationImage || '',
-                                    locationProjects: Array.isArray(p.locationProjects) && p.locationProjects.length > 0 ? p.locationProjects : [
-                                      { id: 1, time: '5', nameOfStreet: 'مسجد فاطمة الشربتلي' },
-                                      { id: 2, time: '3', nameOfStreet: 'المنطقة الخدمية' },
-                                      { id: 3, time: '5', nameOfStreet: 'الجامعة الألمانية' }
-                                    ],
-                                    advantageProjects: Array.isArray(p.advantageProjects) && p.advantageProjects.length > 0 ? p.advantageProjects : [
-                                      { id: 1, text: 'واجهات مودرن فاخرة' },
-                                      { id: 2, text: 'أمن وحراسة 24 ساعة' },
-                                      { id: 3, text: 'انتركم مرئي' },
-                                      { id: 4, text: 'مداخل رخام فندقية مستوردة' },
-                                      { id: 5, text: 'جراج خاص' },
-                                      { id: 6, text: 'أسانسير ومصاعد حديثة' }
-                                    ]
-                                  })}
-                                  className="flex items-center gap-1.5 text-blue-600 hover:text-blue-700 text-xs font-bold"
+                                  onClick={() => handleOpenEditProject(p)}
+                                  className="flex items-center gap-1.5 text-blue-600 hover:text-blue-700 text-xs font-bold cursor-pointer"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" />
                                   <span>تعديل</span>

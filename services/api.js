@@ -151,15 +151,50 @@ export function getImageUrl(imageName, entityType = '') {
 
 const apiFetch = (url, opts = {}) => fetch(url, { cache: 'no-store', ...opts });
 
+// In-memory request deduplication & short TTL cache for public GET endpoints
+const _responseCache = new Map();
+const _inFlightRequests = new Map();
+
+export function invalidateApiCache(prefix = '') {
+  if (!prefix) {
+    _responseCache.clear();
+    return;
+  }
+  for (const key of _responseCache.keys()) {
+    if (key.includes(prefix)) _responseCache.delete(key);
+  }
+}
+
+async function cachedJsonGet(url, ttlMs = 45000) {
+  const now = Date.now();
+  const cached = _responseCache.get(url);
+  if (cached && now - cached.ts < ttlMs) {
+    return cached.data;
+  }
+  if (_inFlightRequests.has(url)) {
+    return _inFlightRequests.get(url);
+  }
+  const promise = fetch(url)
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      _responseCache.set(url, { data, ts: Date.now() });
+      return data;
+    })
+    .finally(() => {
+      _inFlightRequests.delete(url);
+    });
+  _inFlightRequests.set(url, promise);
+  return promise;
+}
+
 export const api = {
   async getCitiesWithArea() {
-    const res = await apiFetch(`${API_BASE}/Cities/GetCityWithArea`);
-    return res.json();
+    return cachedJsonGet(`${API_BASE}/Cities/GetCityWithArea`, 60000);
   },
 
   async getProjectsWithArea() {
-    const res = await apiFetch(`${API_BASE}/Projects/GetProjectsWithArea`);
-    return res.json();
+    return cachedJsonGet(`${API_BASE}/Projects/GetProjectsWithArea`, 30000);
   },
 
   async getProjectById(id) {
@@ -169,14 +204,16 @@ export const api = {
   },
 
   async getPortfolioProjects() {
-    const res = await apiFetch(`${API_BASE}/projects/portfolio`);
-    if (!res.ok) return [];
-    return res.json();
+    return cachedJsonGet(`${API_BASE}/projects/portfolio`, 30000).catch(() => []);
   },
 
   async getUnitsCount() {
-    const res = await apiFetch(`${API_BASE}/Units/count`);
-    if (!res.ok) return { count: 138 };
+    return cachedJsonGet(`${API_BASE}/Units/count`, 30000).catch(() => ({ count: 138 }));
+  },
+
+  async getUnitsByProject(projectId) {
+    const res = await apiFetch(`${API_BASE}/Units/byProject/${projectId}`);
+    if (!res.ok) return [];
     return res.json();
   },
 
@@ -203,8 +240,7 @@ export const api = {
   },
 
   async getFeaturedUnits() {
-    const res = await apiFetch(`${API_BASE}/Units/GetUnits`);
-    return res.json();
+    return cachedJsonGet(`${API_BASE}/Units/GetUnits`, 30000);
   },
 
   async getUnitById(id) {
@@ -219,23 +255,19 @@ export const api = {
   },
 
   async getSliders() {
-    const res = await apiFetch(`${API_BASE}/Sliders`);
-    return res.json();
+    return cachedJsonGet(`${API_BASE}/Sliders`, 60000);
   },
 
   async getCoverImages() {
-    const res = await apiFetch(`${API_BASE}/CoverImage`);
-    return res.json();
+    return cachedJsonGet(`${API_BASE}/CoverImage`, 60000);
   },
 
   async getSocialLinks() {
-    const res = await apiFetch(`${API_BASE}/sociallinks`);
-    return res.json();
+    return cachedJsonGet(`${API_BASE}/sociallinks`, 60000);
   },
 
   async getWhyUs() {
-    const res = await apiFetch(`${API_BASE}/WhyUs`);
-    return res.json();
+    return cachedJsonGet(`${API_BASE}/WhyUs`, 45000);
   },
 
   async getWhyUsById(id) {
@@ -245,14 +277,12 @@ export const api = {
   },
 
   async getMediaCategories() {
-    const res = await apiFetch(`${API_BASE}/MediaCategory`);
-    return res.json();
+    return cachedJsonGet(`${API_BASE}/MediaCategory`, 60000);
   },
 
   async getMedia(categoryId) {
     const url = categoryId ? `${API_BASE}/Media?categoryId=${categoryId}` : `${API_BASE}/Media`;
-    const res = await apiFetch(url);
-    return res.json();
+    return cachedJsonGet(url, 30000);
   },
 
   async getMediaById(id) {
